@@ -1,7 +1,4 @@
-idea.md
-idea.txt
-instructions.md
-README.txt
+.hawkeye/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -13,10 +10,15 @@ venv/
 .env
 *.db
 *.sqlite3
-~/.hawkeye/
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 .DS_Store
+idea.md
+idea.txt
+instructions.md
+README.txt
+.pytest_cache/
+.mypy_cache/

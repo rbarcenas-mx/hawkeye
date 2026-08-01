@@ -1,0 +1,17 @@
+.PHONY: test run migrate
+
+install:
+	python3 -m venv .venv
+	.venv/bin/pip install -e ".[dev]"
+
+migrate:
+	.venv/bin/alembic upgrade head
+
+test:
+	.venv/bin/pytest tests/ -v
+
+run:
+	.venv/bin/python -m hawkeye.run_once
+
+dashboard:
+	.venv/bin/python -m hawkeye.dashboard
