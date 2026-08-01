@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/hawkeye-banner.svg" alt="HawkEye" width="640">
+  <img src="assets/hawkeye-banner.svg" alt="HawkEye" width="100%" style="max-width: 1280px;">
   <br><br>
   <p style="font-size: 12px; letter-spacing: 3px; color: #5b7092;">WATCH PRICES. CATCH DEALS.</p>
 </div>
