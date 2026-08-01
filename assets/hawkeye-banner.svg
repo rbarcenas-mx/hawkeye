@@ -1,0 +1,55 @@
+<svg width="1280" height="320" viewBox="0 0 1280 320" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>HawkEye — Personal Price Tracker</title>
+<desc>Banner with a stylized hawk eye icon, the HawkEye wordmark, a tagline, and a subtle price chart line with a highlighted deal point.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1280" y2="320" gradientUnits="userSpaceOnUse">
+<stop offset="0%" stop-color="#0b1220"/>
+<stop offset="100%" stop-color="#141b2e"/>
+</linearGradient>
+<radialGradient id="iris" cx="50%" cy="50%" r="50%">
+<stop offset="0%" stop-color="#f5b942"/>
+<stop offset="65%" stop-color="#d98c1f"/>
+<stop offset="100%" stop-color="#7a4a0f"/>
+</radialGradient>
+<linearGradient id="chartFade" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="#3ddc84" stop-opacity="0.25"/>
+<stop offset="100%" stop-color="#3ddc84" stop-opacity="0"/>
+</linearGradient>
+</defs>
+
+<rect x="0" y="0" width="1280" height="320" fill="url(#bg)"/>
+
+<g opacity="0.5">
+<polyline points="60,230 160,205 260,240 360,190 460,215 560,150 660,180 760,120 860,155 960,95 1060,130 1160,80"
+fill="none" stroke="#3ddc84" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="60,230 160,205 260,240 360,190 460,215 560,150 660,180 760,120 860,155 960,95 1060,130 1160,80 1160,300 60,300"
+fill="url(#chartFade)"/>
+<circle cx="960" cy="95" r="6" fill="#3ddc84"/>
+<circle cx="960" cy="95" r="11" fill="none" stroke="#3ddc84" stroke-width="1.5" opacity="0.6"/>
+</g>
+
+<g transform="translate(150,160)">
+<ellipse cx="0" cy="0" rx="92" ry="52" fill="#1c2436" stroke="#3a4a68" stroke-width="2"/>
+<path d="M -92 0 Q 0 -78 92 0 Q 0 78 -92 0 Z" fill="none" stroke="#5b7092" stroke-width="3"/>
+<circle cx="0" cy="0" r="46" fill="url(#iris)"/>
+<circle cx="0" cy="0" r="18" fill="#141b2e"/>
+<circle cx="8" cy="-8" r="6" fill="#ffffff" opacity="0.75"/>
+<circle cx="0" cy="0" r="70" fill="none" stroke="#f5b942" stroke-width="1.5" opacity="0.35"/>
+<circle cx="0" cy="0" r="86" fill="none" stroke="#f5b942" stroke-width="1" opacity="0.2"/>
+<line x1="-108" y1="0" x2="-96" y2="0" stroke="#f5b942" stroke-width="2" opacity="0.5"/>
+<line x1="96" y1="0" x2="108" y2="0" stroke="#f5b942" stroke-width="2" opacity="0.5"/>
+<line x1="0" y1="-108" x2="0" y2="-96" stroke="#f5b942" stroke-width="2" opacity="0.5"/>
+<line x1="0" y1="96" x2="0" y2="108" stroke="#f5b942" stroke-width="2" opacity="0.5"/>
+</g>
+
+<text x="300" y="150" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="700" fill="#f4f6fb">HawkEye</text>
+<text x="303" y="188" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#93a3bf" letter-spacing="0.5">Watch prices. Catch deals.</text>
+
+<g font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#5b7092">
+<text x="303" y="222">Personal price tracker</text>
+<circle cx="470" cy="217" r="2.5" fill="#3a4a68"/>
+<text x="482" y="222">Hierarchical discount thresholds</text>
+<circle cx="700" cy="217" r="2.5" fill="#3a4a68"/>
+<text x="712" y="222">Full price history</text>
+</g>
+</svg>
