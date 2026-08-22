@@ -102,7 +102,7 @@ class LiverpoolAdapter(PlatformAdapter):
         response = await self._goto(page, f"{BASE_URL}/tienda/pdp/_/{external_id}")
         if response is not None and response.status in (404, 410):
             return None
-        await page.wait_for_selector("#__NEXT_DATA__", timeout=30000)
+        await page.wait_for_selector("[data-testid='discounted']", timeout=30000)
         return parse_pdp_html(await page.content())
 
     async def _goto(self, page: Any, url: str) -> Any | None:

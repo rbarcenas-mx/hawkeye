@@ -47,10 +47,10 @@ def test_product_without_list_price_is_optional() -> None:
 def test_normalizes_liverpool_pdp_json() -> None:
     product = parse_pdp_html(PDP_FIXTURE.read_text())
 
-    assert product.external_id == "1199018171"
-    assert product.title == "Television Samsung 55 4K UHD Smart TV"
-    assert product.current_price == 9499.0
-    assert product.official_reference_price == 12999.0
+    assert product.external_id == "1194987966"
+    assert product.title == "Laptop thin & light ai 14-hc0250la 14 pulgadas full hd intel core ultra 5 225 integradas 8 gb ram 512 gb ssd"
+    assert product.current_price == 10999.2
+    assert product.official_reference_price == 19829.0
     assert product.currency == "MXN"
 
 

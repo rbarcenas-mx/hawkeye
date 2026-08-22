@@ -1,4 +1,3 @@
-import json
 import re
 from typing import Any
 
@@ -86,44 +85,41 @@ def parse_listing_html(html: str, platform: str = "liverpool") -> list[Normalize
 
 
 def parse_pdp_html(html: str, platform: str = "liverpool") -> NormalizedProduct:
-    """Parse a rendered Liverpool product page using the embedded priceInfo JSON.
+    """Parse a rendered Liverpool product page.
 
-    Raises LiverpoolStructureError if the priceInfo JSON is missing (structure change).
+    Prices are read from the rendered DOM (`data-testid="discounted"` for the
+    current price, `data-testid="original"` for the reference price) since the
+    previous #__NEXT_DATA__ JSON block is no longer served. The SKU comes from
+    the canonical URL. Raises LiverpoolStructureError if the price is missing.
     """
     soup = BeautifulSoup(html, "html.parser")
-    next_data = soup.find(id="__NEXT_DATA__")
-    if next_data is None:
-        raise LiverpoolStructureError("Liverpool PDP: no #__NEXT_DATA__ JSON block found")
 
-    try:
-        payload: dict[str, Any] = json.loads(next_data.get_text())
-        data = payload["props"]["pageProps"]["productData"]
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        raise LiverpoolStructureError(f"Liverpool PDP: priceInfo JSON malformed: {exc}") from exc
-
-    price_info = data.get("priceInfo", {})
-    current_price = _parse_price(str(price_info.get("promoPrice") or price_info.get("price") or ""))
+    current_el = soup.select_one("[data-testid='discounted']")
+    original_el = soup.select_one("[data-testid='original'] .line-through")
+    current_price = _parse_price(current_el.get_text(strip=True) if current_el else None)
     if current_price is None:
-        raise LiverpoolStructureError(f"Liverpool PDP: no valid price in priceInfo: {price_info}")
-
-    external_id = str(data.get("sku") or data.get("productId") or "").strip()
-    if not external_id:
-        raise LiverpoolStructureError("Liverpool PDP: missing sku/productId")
+        raise LiverpoolStructureError(
+            "Liverpool PDP: no [data-testid='discounted'] price element found"
+        )
+    original_price = _parse_price(original_el.get_text(strip=True) if original_el else None)
 
     link = soup.select_one("link[rel=canonical]")
-    url = link.get("href") if link else None
+    url = str(link.get("href")) if link else None
+    match = re.search(r"/(\d{6,15})$", url or "")
+    external_id = match.group(1) if match else ""
+
     h1 = soup.find("h1")
-    title = data.get("title") or (h1.get_text(strip=True) if h1 else "") or ""
+    title = h1.get_text(strip=True) if h1 else ""
     img = soup.select_one("img")
 
     return NormalizedProduct(
         external_id=external_id,
         platform=platform,
         title=title,
-        url=str(url) if url else f"https://www.liverpool.com.mx/tienda/pdp/{external_id}",
+        url=str(url) if url else "",
         thumbnail_url=str(img.get("src")) if img else None,
         current_price=current_price,
-        official_reference_price=_parse_price(str(price_info.get("originalPrice") or "")),
+        official_reference_price=original_price,
         currency="MXN",
         is_sponsored=False,
     )
