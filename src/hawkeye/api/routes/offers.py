@@ -1,8 +1,8 @@
 from datetime import datetime
 from collections.abc import Generator
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.schemas import DealFilter
@@ -20,21 +20,18 @@ def get_uow() -> Generator[UnitOfWork, None, None]:
 def list_offers(
     platform_id: int | None = None,
     category_id: int | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
     min_discount: float | None = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
     uow: UnitOfWork = Depends(get_uow),
 ) -> dict[str, Any]:
-    def _parse(value: str | None) -> datetime | None:
-        return datetime.fromisoformat(value) if value else None
-
     filter = DealFilter(
         platform_id=platform_id,
         category_id=category_id,
-        date_from=_parse(date_from),
-        date_to=_parse(date_to),
+        date_from=date_from,
+        date_to=date_to,
         min_discount=min_discount,
         limit=limit,
         offset=offset,

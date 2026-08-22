@@ -14,7 +14,7 @@
     <tbody>
       {% for d in deals %}
         <tr>
-          <td><a href="{{ d['product_url'] }}" target="_blank" rel="noopener">{{ d['product_name'] }}</a> · <a href="/products/{{ d['product_id'] }}">ver historial</a></td>
+          <td><a href="{{ d['product_url'] | safe_url }}" target="_blank" rel="noopener">{{ d['product_name'] }}</a> · <a href="/products/{{ d['product_id'] }}">ver historial</a></td>
           <td>{{ d['platform_name'] }}</td>
           <td>{{ d['category_name'] }}</td>
           <td>${{ "%.2f"|format(d['current_price']) }} <small>MXN</small></td>

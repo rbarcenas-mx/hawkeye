@@ -416,6 +416,15 @@ class SQLThresholdRepository(ThresholdRepository):
         rows = self._session.query(DiscountThresholdORM).all()
         return [self._to_domain(row) for row in rows]
 
+    def find_all_active(self) -> list[DiscountThreshold]:
+        rows = (
+            self._session.query(DiscountThresholdORM)
+            .filter_by(active=True)
+            .order_by(DiscountThresholdORM.created_at.desc())
+            .all()
+        )
+        return [self._to_domain(row) for row in rows]
+
     @staticmethod
     def _to_domain(orm: DiscountThresholdORM) -> DiscountThreshold:
         return DiscountThreshold(

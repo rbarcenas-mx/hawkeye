@@ -1,5 +1,7 @@
 from typing import Any
 
+from pydantic import ValidationError
+
 from hawkeye.application.schemas import NormalizedProduct
 
 
@@ -8,16 +10,21 @@ def normalize_item(raw: dict[str, Any], platform: str = "mercadolibre") -> Norma
 
     Raises ValidationError if required fields are missing or invalid.
     """
-    return NormalizedProduct(
-        external_id=raw["id"],
-        platform=platform,
-        title=raw["title"],
-        url=raw["permalink"],
-        thumbnail_url=raw.get("thumbnail"),
-        current_price=raw["price"],
-        official_reference_price=raw.get("original_price"),
-        currency=raw["currency_id"],
-    )
+    try:
+        return NormalizedProduct(
+            external_id=raw["id"],
+            platform=platform,
+            title=raw["title"],
+            url=raw["permalink"],
+            thumbnail_url=raw.get("thumbnail"),
+            current_price=raw["price"],
+            official_reference_price=raw.get("original_price"),
+            currency=raw["currency_id"],
+        )
+    except KeyError as exc:
+        raise ValidationError.from_exception_data(
+            "NormalizedProduct", [{"type": "missing", "loc": (exc.args[0],), "input": raw}]
+        ) from exc
 
 
 def normalize_search(payload: dict[str, Any], platform: str = "mercadolibre") -> list[NormalizedProduct]:

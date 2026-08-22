@@ -83,8 +83,8 @@ class Product:
         first_seen: datetime,
         last_seen: datetime,
         active: bool,
-        target_resale_price: float | None = None,
         metadata: dict[str, Any] | None = None,
+        target_resale_price: float | None = None,
     ) -> None:
         self.id = id
         self.platform_id = platform_id

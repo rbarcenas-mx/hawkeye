@@ -67,6 +67,8 @@ class LiverpoolAdapter(PlatformAdapter):
         return [CategoryInfo(external_id=f"catst{eid}", name=name) for eid, name in seen.items()]
 
     async def get_items(self, category_id: str, limit: int = 100, offset: int = 0) -> list[NormalizedProduct]:
+        if offset > 0:
+            raise NotImplementedError("Liverpool pagination is not implemented; offset must be 0")
         page = await self._ensure_page()
         eid = category_id.removeprefix("catst")
         # ponytail: URL uses the known /tienda/{slug}/catst{id} shape; the slug segment is not
@@ -75,19 +77,13 @@ class LiverpoolAdapter(PlatformAdapter):
         await self._goto(page, url)
         await page.wait_for_selector("div.m-product-card", timeout=30000)
 
-        products: list[NormalizedProduct] = []
-        page_num = 0
-        while len(products) < limit:
-            html = await page.content()
-            organic = [p for p in parse_listing_html(html) if not p.is_sponsored]
-            products.extend(organic)
-            await self._polite_sleep()
+        html = await page.content()
+        organic = [p for p in parse_listing_html(html) if not p.is_sponsored]
+        await self._polite_sleep()
 
-            # ponytail: single-page fetch; ML-style "next" links vary and can't be verified from
-            # this sandbox. Add real pagination once the fixture is captured from residential IP.
-            break
-
-        return products[:limit]
+        # ponytail: single-page fetch; ML-style "next" links vary and can't be verified from
+        # this sandbox. Add real pagination once the fixture is captured from residential IP.
+        return organic[:limit]
 
     async def get_item_detail(self, external_id: str) -> NormalizedProduct | None:
         page = await self._ensure_page()
@@ -98,14 +94,17 @@ class LiverpoolAdapter(PlatformAdapter):
         return parse_pdp_html(await page.content())
 
     async def _goto(self, page: Any, url: str) -> Any | None:
-        response = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
         for attempt in range(MAX_RETRIES):
+            try:
+                response = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            except Exception as exc:  # noqa: BLE001 - network errors (timeout/DNS) must be retried
+                logger.warning("Liverpool nav error for %s: %s", url, exc)
+                response = None
             if response is None or response.status < 500:
                 return response
             delay = 2**attempt + random.uniform(0, 1)
             logger.warning("Liverpool error %s, retry %d/%d after %.1fs", response.status, attempt + 1, MAX_RETRIES, delay)
             await asyncio.sleep(delay)
-            response = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
         raise RuntimeError(f"Liverpool unavailable after {MAX_RETRIES} retries: {url}")
 
     async def _polite_sleep(self) -> None:

@@ -6,6 +6,7 @@ from Windows Task Scheduler).
 import asyncio
 import logging
 import shutil
+import sqlite3
 from datetime import datetime, timedelta
 
 from hawkeye.adapters.sql.database import SessionLocal
@@ -20,7 +21,18 @@ def backup_db() -> None:
     settings.backup_dir.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
     destination = settings.backup_dir / f"hawkeye-{today}.db"
-    shutil.copy2(settings.db_path, destination)
+    if not settings.db_path.exists():
+        return
+    # ponytail: sqlite3 backup produces a consistent snapshot even under concurrent writes.
+    source = sqlite3.connect(settings.db_path)
+    try:
+        dest = sqlite3.connect(destination)
+        try:
+            source.backup(dest)
+        finally:
+            dest.close()
+    finally:
+        source.close()
 
     backups = sorted(settings.backup_dir.glob("hawkeye-*.db"))
     for old in backups[:-30]:
@@ -47,9 +59,10 @@ def main() -> None:
     with UnitOfWork() as uow:
         result = asyncio.run(ExploreAndDetectDeals(uow).run(trigger="scheduler"))
         run = uow.runs.find_all(1)
+        status = run[0].status.value if run else "unknown"
     print(
         f"run_id={result['run_id']} "
-        f"status={run[0].status.value if run else 'unknown'} "
+        f"status={status} "
         f"products_seen={result['products_seen']} "
         f"snapshots_saved={result['snapshots_saved']} "
         f"deals_detected={result['deals_detected']} "

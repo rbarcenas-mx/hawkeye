@@ -11,6 +11,13 @@ from hawkeye.api.routes import products as products_routes
 from hawkeye.api.routes import runs as runs_routes
 
 
+def _safe_url(value: str | None) -> str:
+    """Only allow http/https URLs; anything else becomes a safe '#'. Prevents javascript:/data: XSS."""
+    if value and value.startswith(("http://", "https://")):
+        return value
+    return "#"
+
+
 def create_app() -> FastAPI:
     Base.metadata.create_all(bind=engine)
 
@@ -21,6 +28,7 @@ def create_app() -> FastAPI:
     )
 
     templates = Jinja2Templates(directory="src/hawkeye/api/templates")
+    templates.env.filters["safe_url"] = _safe_url
     app.state.templates = templates
 
     try:

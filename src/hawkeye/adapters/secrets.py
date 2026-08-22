@@ -1,9 +1,12 @@
+import logging
 from pathlib import Path
 from typing import Any, cast
 
 import dotenv
 
 from hawkeye.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 _ENV_FILE = Path.home() / ".hawkeye" / ".env"
 
@@ -31,8 +34,8 @@ class SecretsAdapter:
             try:
                 self._keyring.set_password("hawkeye", key, value)
                 return
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 - credential store may be unavailable
+                logger.warning("keyring set failed for %s; falling back to .env: %s", key, exc)
         self._write_env(key, value)
 
     def _from_keyring(self, key: str) -> str | None:
@@ -40,7 +43,8 @@ class SecretsAdapter:
             return None
         try:
             return cast(str | None, self._keyring.get_password("hawkeye", key))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - credential store may be unavailable
+            logger.warning("keyring get failed for %s: %s", key, exc)
             return None
 
     def _from_env(self, key: str) -> str | None:
@@ -49,11 +53,8 @@ class SecretsAdapter:
         return dotenv.dotenv_values(self._env_file).get(key)
 
     def _write_env(self, key: str, value: str) -> None:
-        existing = dotenv.dotenv_values(self._env_file) if self._env_file.exists() else {}
-        existing[key] = value
         self._env_file.parent.mkdir(parents=True, exist_ok=True)
-        content = "\n".join(f"{k}={v}" for k, v in existing.items()) + "\n"
-        self._env_file.write_text(content)
+        dotenv.set_key(self._env_file, key, value, quote_mode="always")
         self._env_file.chmod(0o600)
 
 

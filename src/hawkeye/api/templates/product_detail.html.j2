@@ -6,15 +6,16 @@
 {% block content %}
   <h1>{{ product.name }}</h1>
   <p>
-    <a href="{{ product.url }}" target="_blank" rel="noopener">Ver en Liverpool</a> ·
-    Precio actual: <strong>${{ "%.2f"|format(product.current_price) }}</strong> MXN ·
-    Máx. histórico: ${{ "%.2f"|format(product.max_historical_price) }}
+    <a href="{{ product.url | safe_url }}" target="_blank" rel="noopener">Ver en Liverpool</a> ·
+    Precio actual: <strong>${{ "%.2f"|format(product.current_price or 0) }}</strong> MXN ·
+    Máx. histórico: ${{ "%.2f"|format(product.max_historical_price or 0) }}
   </p>
 
   <canvas id="historyChart" width="900" height="400"></canvas>
 
   <script>
-    const history = JSON.parse('{{ history_json }}');
+    const history = {{ history | tojson }};
+    const maxHist = {{ product.max_historical_price | tojson }};
     if (history.length === 0) {
       document.getElementById('historyChart').insertAdjacentHTML('afterend', '<p class="empty">Sin snapshots todavía.</p>');
     } else {
@@ -32,7 +33,7 @@
             },
             {
               label: 'Máx. histórico',
-              data: history.map(() => {{ product.max_historical_price }}),
+              data: history.map(() => maxHist),
               borderColor: '#b91c1c',
               borderDash: [6, 4],
               pointRadius: 0,

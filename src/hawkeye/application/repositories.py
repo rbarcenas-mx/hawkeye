@@ -109,3 +109,7 @@ class ThresholdRepository(ABC):
     @abstractmethod
     def find_all(self) -> list[DiscountThreshold]:
         """Return all thresholds."""
+
+    @abstractmethod
+    def find_all_active(self) -> list[DiscountThreshold]:
+        """Return all active thresholds, most recent first."""

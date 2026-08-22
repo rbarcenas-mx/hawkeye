@@ -34,11 +34,10 @@ def product_history(product_id: int, uow: UnitOfWork = Depends(get_uow)) -> list
 
 @router.get("/products/{product_id}", response_class=HTMLResponse)
 def product_detail(request: Request, product_id: int, uow: UnitOfWork = Depends(get_uow)) -> HTMLResponse:
-    with uow:
-        product = uow.products.find_by_id(product_id)
-        if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
-        points = GetProductHistory(uow).run(product_id)
+    product = uow.products.find_by_id(product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    points = GetProductHistory(uow).run(product_id)
 
     history = [
         {
@@ -54,5 +53,5 @@ def product_detail(request: Request, product_id: int, uow: UnitOfWork = Depends(
     return templates.TemplateResponse(
         request=request,
         name="product_detail.html.j2",
-        context={"product": product, "history_json": json.dumps(history)},
+        context={"product": product, "history": history},
     )

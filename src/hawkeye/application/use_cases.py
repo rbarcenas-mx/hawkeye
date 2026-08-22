@@ -7,6 +7,7 @@ from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.schemas import DealFilter
 from hawkeye.domain.models import (
     Category,
+    DiscountThreshold,
     Platform,
     PriceSnapshot,
     Product,
@@ -99,6 +100,8 @@ class ExploreAndDetectDeals:
             run_id = run.id
             assert run_id is not None
 
+            active_thresholds = self._uow.thresholds.find_all_active()
+
             errors: list[dict[str, Any]] = []
             total_snapshots = 0
             total_deals = 0
@@ -125,7 +128,7 @@ class ExploreAndDetectDeals:
                             assert category.id is not None
                             product = self._to_product(platform.id, normalized)
                             saved = self._uow.products.upsert_by_external_id(product)
-                            if self._process_product(saved, category.id, run_id):
+                            if self._process_product(saved, category.id, run_id, active_thresholds):
                                 total_deals += 1
                             total_snapshots += 1
                 except Exception as exc:  # noqa: BLE001 - per-platform isolation
@@ -169,16 +172,53 @@ class ExploreAndDetectDeals:
             metadata={"official_reference_price": normalized.official_reference_price},
         )
 
-    def _process_product(self, product: Product, category_id: int, run_id: int) -> bool:
+    @staticmethod
+    def _resolve_threshold(
+        thresholds: list[DiscountThreshold],
+        platform_id: int,
+        category_id: int | None,
+        product_id: int | None,
+    ) -> DiscountThreshold:
+        # Hierarchy: product -> category -> platform -> global (most specific wins).
+        for threshold in thresholds:
+            if threshold.active is False:
+                continue
+            if threshold.scope == ThresholdScope.PRODUCT and threshold.product_id == product_id:
+                return threshold
+        for threshold in thresholds:
+            if threshold.scope == ThresholdScope.CATEGORY and threshold.category_id == category_id:
+                return threshold
+        for threshold in thresholds:
+            if threshold.scope == ThresholdScope.PLATFORM and threshold.platform_id == platform_id:
+                return threshold
+        for threshold in thresholds:
+            if threshold.scope == ThresholdScope.GLOBAL:
+                return threshold
+        return DiscountThreshold(
+            id=None,
+            scope=ThresholdScope.GLOBAL,
+            platform_id=None,
+            category_id=None,
+            product_id=None,
+            discount_percentage=20.0,
+            created_at=datetime.now(timezone.utc),
+            active=True,
+        )
+
+    def _process_product(
+        self,
+        product: Product,
+        category_id: int,
+        run_id: int,
+        active_thresholds: list[DiscountThreshold],
+    ) -> bool:
         """Upsert snapshot, compute discount, mark deal, bump max historical price."""
         assert product.id is not None
 
         official_ref = product.metadata.get("official_reference_price")
         ref_final, ref_type, discount_pct = DiscountCalculator.compute(product, product.current_price, official_ref)
-        threshold = self._uow.thresholds.find_applicable(
-            product.platform_id, category_id, product.id
-        ).discount_percentage
-        deal = OfferDetector.is_deal(discount_pct, threshold)
+        threshold = self._resolve_threshold(active_thresholds, product.platform_id, category_id, product.id)
+        deal = OfferDetector.is_deal(discount_pct, threshold.discount_percentage)
 
         snapshot = PriceSnapshot(
             id=None,

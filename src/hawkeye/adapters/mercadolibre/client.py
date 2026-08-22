@@ -80,8 +80,8 @@ class MercadoLibreAdapter(PlatformAdapter):
         while len(products) < limit:
             remaining = limit - len(products)
             response = await self._get(
-                f"{API_BASE}{SEARCH_PATH.format(site_id=self._settings.ml_site_id)}"
-                f"?category={category_id}&limit={min(page_size, remaining)}&offset={current_offset}"
+                f"{API_BASE}{SEARCH_PATH.format(site_id=self._settings.ml_site_id)}",
+                params={"category": category_id, "limit": min(page_size, remaining), "offset": current_offset},
             )
             page = normalize_search(response.json())
             if not page:
@@ -93,22 +93,24 @@ class MercadoLibreAdapter(PlatformAdapter):
 
     async def get_item_detail(self, external_id: str) -> NormalizedProduct | None:
         await self.authenticate()
-        response = await self._get(f"{API_BASE}{ITEM_PATH.format(item_id=external_id)}")
+        response = await self._get(f"{API_BASE}{ITEM_PATH.format(item_id=external_id)}", allow_404=True)
         if response.status_code == 404:
             return None
-        response.raise_for_status()
         return normalize_item(response.json())
 
-    async def _get(self, url: str) -> httpx.Response:
+    async def _get(self, url: str, params: dict[str, Any] | None = None, allow_404: bool = False) -> httpx.Response:
         headers = {"Authorization": f"Bearer {self._access_token}"}
         for attempt in range(4):
-            response = await self._client.get(url, headers=headers)
+            response = await self._client.get(url, params=params, headers=headers)
             if response.status_code not in (429, 503):
                 break
             delay = 2**attempt
             logger.warning("ML rate limited (%s), retry %d/3 after %ds", response.status_code, attempt + 1, delay)
             await asyncio.sleep(delay)
-        response.raise_for_status()
+        if not allow_404 and response.status_code == 404:
+            response.raise_for_status()
+        if response.status_code >= 500:
+            response.raise_for_status()
         return response
 
     async def close(self) -> None:
