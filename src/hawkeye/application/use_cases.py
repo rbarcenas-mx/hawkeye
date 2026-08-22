@@ -1,0 +1,226 @@
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+from hawkeye.adapters.liverpool.client import LiverpoolAdapter
+from hawkeye.adapters.sql.uow import UnitOfWork
+from hawkeye.application.schemas import DealFilter
+from hawkeye.domain.models import (
+    Category,
+    Platform,
+    PriceSnapshot,
+    Product,
+    Run,
+    ThresholdScope,
+)
+from hawkeye.domain.services import DiscountCalculator, OfferDetector
+
+logger = logging.getLogger(__name__)
+
+
+class ConfigurePlatform:
+    """Register a platform and persist the user-selected active categories.
+
+    Liverpool needs no credentials; category selection is the only configuration.
+    """
+
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        adapter_factory: Any = LiverpoolAdapter,
+    ) -> None:
+        self._uow = uow
+        self._adapter_factory = adapter_factory
+
+    async def configure(self, category_ids: list[str]) -> dict[str, Any]:
+        adapter = self._adapter_factory()
+        try:
+            available = await adapter.get_categories()
+        finally:
+            await adapter.close()
+
+        selected_ids = set(category_ids)
+        with self._uow:
+            platform = self._uow.platforms.upsert(
+                Platform(id=None, name=adapter.platform_name, active=True, config={})
+            )
+            active_categories = []
+            for cat in available:
+                is_active = cat.external_id in selected_ids
+                self._uow.categories.upsert(
+                    Category(
+                        id=None,
+                        platform_id=platform.id,
+                        external_id=cat.external_id,
+                        name=cat.name,
+                        active=is_active,
+                    )
+                )
+                if is_active:
+                    active_categories.append(cat.external_id)
+            platform_id = platform.id
+
+        return {"platform_id": platform_id, "active_categories": active_categories}
+
+
+class ExploreAndDetectDeals:
+    """Run the full exploration pipeline for all configured platforms/categories."""
+
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        adapter_factory: Any = LiverpoolAdapter,
+        max_items_per_category: int = 100,
+    ) -> None:
+        self._uow = uow
+        self._adapter_factory = adapter_factory
+        self._max_items_per_category = max_items_per_category
+
+    async def run(self, trigger: str = "manual") -> int:
+        with self._uow:
+            stale = self._uow.runs.find_stale_locks()
+            for run in stale:
+                self._uow.runs.mark_failed(run.id, [{"error": "stale lock recovered"}])
+
+            in_progress = self._uow.runs.find_in_progress()
+            if in_progress:
+                logger.warning("Run %s already in progress; skipping", in_progress.id)
+                return in_progress.id
+
+            run = self._uow.runs.create(trigger)
+            run_id = run.id
+
+            errors: list[dict[str, Any]] = []
+            total_snapshots = 0
+            total_deals = 0
+            started = datetime.now(timezone.utc)
+
+            for platform in self._uow.platforms.find_active():
+                adapter = self._adapter_factory()
+                try:
+                    await adapter.authenticate()
+                    categories = self._uow.categories.find_active_by_platform(platform.id)
+                    for category in categories:
+                        try:
+                            products = await adapter.get_items(
+                                category.external_id, limit=self._max_items_per_category
+                            )
+                        except Exception as exc:  # noqa: BLE001 - per-category isolation
+                            logger.error("Category %s failed: %s", category.external_id, exc)
+                            errors.append({"category": category.external_id, "error": str(exc)})
+                            continue
+
+                        logger.info("Category %s: %d items", category.external_id, len(products))
+                        for normalized in products:
+                            product = self._to_product(platform.id, normalized)
+                            saved = self._uow.products.upsert_by_external_id(product)
+                            if self._process_product(saved, category.id, run_id):
+                                total_deals += 1
+                            total_snapshots += 1
+                except Exception as exc:  # noqa: BLE001 - per-platform isolation
+                    logger.error("Platform %s failed: %s", platform.name, exc)
+                    errors.append({"platform": platform.name, "error": str(exc)})
+                finally:
+                    await adapter.close()
+
+            self._uow.runs.mark_completed(run_id, errors)
+            logger.info(
+                "Run %s finished in %.1fs: %d snapshots, %d deals, %d errors",
+                run_id,
+                (datetime.now(timezone.utc) - started).total_seconds(),
+                total_snapshots,
+                total_deals,
+                len(errors),
+            )
+            return {
+                "run_id": run_id,
+                "products_seen": total_snapshots,
+                "snapshots_saved": total_snapshots,
+                "deals_detected": total_deals,
+                "errors": errors,
+            }
+
+    @staticmethod
+    def _to_product(platform_id: int, normalized: Any) -> Product:
+        now = datetime.now(timezone.utc)
+        return Product(
+            id=None,
+            platform_id=platform_id,
+            external_id=normalized.external_id,
+            name=normalized.title,
+            url=normalized.url,
+            thumbnail_url=normalized.thumbnail_url,
+            current_price=normalized.current_price,
+            max_historical_price=normalized.current_price,
+            first_seen=now,
+            last_seen=now,
+            active=True,
+            metadata={"official_reference_price": normalized.official_reference_price},
+        )
+
+    def _process_product(self, product: Product, category_id: int, run_id: int) -> bool:
+        """Upsert snapshot, compute discount, mark deal, bump max historical price."""
+        assert product.id is not None
+
+        official_ref = product.metadata.get("official_reference_price")
+        ref_final, ref_type, discount_pct = DiscountCalculator.compute(product, product.current_price, official_ref)
+        threshold = self._uow.thresholds.find_applicable(
+            product.platform_id, category_id, product.id
+        ).discount_percentage
+        deal = OfferDetector.is_deal(discount_pct, threshold)
+
+        snapshot = PriceSnapshot(
+            id=None,
+            product_id=product.id,
+            category_id=category_id,
+            run_id=run_id,
+            timestamp=datetime.now(timezone.utc),
+            price=product.current_price,
+            official_reference_price=official_ref,
+            reference_type=ref_type,
+            reference_price_final=ref_final,
+            discount_percentage=discount_pct,
+            is_deal=deal,
+            raw_json=None,
+        )
+        self._uow.snapshots.insert(snapshot)
+
+        if product.current_price > product.max_historical_price:
+            self._uow.products.update_max_historical(product.id, product.current_price)
+        return deal
+
+
+class GetOffers:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    def run(self, filter: DealFilter) -> list[dict[str, Any]]:
+        with self._uow:
+            return self._uow.snapshots.find_deals(filter)
+
+
+class GetProductHistory:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    def run(self, product_id: int) -> list[Any]:
+        with self._uow:
+            return self._uow.snapshots.find_history_by_product(product_id)
+
+
+class GetProductDetail:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    def run(self, product_id: int) -> Product | None:
+        with self._uow:
+            return self._uow.products.find_by_id(product_id)
+
+
+class GetRunHistory:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    def run(self, limit: int = 50) -> list[Run]:
+        with self._uow:
+            return self._uow.runs.find_all(limit)
