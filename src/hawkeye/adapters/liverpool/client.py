@@ -1,0 +1,122 @@
+import asyncio
+import logging
+import random
+import re
+from typing import Any
+
+from playwright.async_api import async_playwright
+
+from hawkeye.adapters.liverpool.normalizer import (
+    LiverpoolStructureError,
+    parse_listing_html,
+    parse_pdp_html,
+)
+from hawkeye.application.ports import PlatformAdapter
+from hawkeye.application.schemas import CategoryInfo, NormalizedProduct
+
+logger = logging.getLogger(__name__)
+
+BASE_URL = "https://www.liverpool.com.mx"
+HOME_URL = f"{BASE_URL}/tienda/home"
+UA = "hawkeye-price-tracker/0.1 (+personal use)"
+MAX_RETRIES = 3
+
+
+class LiverpoolAdapter(PlatformAdapter):
+    @property
+    def platform_name(self) -> str:
+        return "liverpool"
+
+    def __init__(self, headless: bool = True) -> None:
+        self._headless = headless
+        self._playwright: Any | None = None
+        self._browser: Any | None = None
+        self._page: Any | None = None
+
+    async def _ensure_page(self) -> Any:
+        if self._page is not None:
+            return self._page
+        self._playwright = await async_playwright().start()
+        self._browser = await self._playwright.chromium.launch(headless=self._headless)
+        self._page = await self._browser.new_page(user_agent=UA)
+        return self._page
+
+    async def authenticate(self) -> None:
+        # Liverpool renders public pages without authentication; nothing to do.
+        return None
+
+    async def get_categories(self) -> list[CategoryInfo]:
+        page = await self._ensure_page()
+        await self._goto(page, HOME_URL)
+
+        links = await page.eval_on_selector_all(
+            "a[href*='/tienda/'][href*='catst']",
+            "els => els.map(e => ({href: e.href, text: (e.innerText || '').trim()}))",
+        )
+        if not links:
+            raise LiverpoolStructureError(
+                "Liverpool home: no category links (a[href*='/tienda/'][href*='catst']) found"
+            )
+
+        seen: dict[str, str] = {}
+        for link in links:
+            match = re.search(r"/catst(\d+)", link["href"])
+            if match and match.group(1) not in seen:
+                seen[match.group(1)] = link["text"] or match.group(1)
+        await self._polite_sleep()
+        return [CategoryInfo(external_id=f"catst{eid}", name=name) for eid, name in seen.items()]
+
+    async def get_items(self, category_id: str, limit: int = 100, offset: int = 0) -> list[NormalizedProduct]:
+        page = await self._ensure_page()
+        eid = category_id.removeprefix("catst")
+        # ponytail: URL uses the known /tienda/{slug}/catst{id} shape; the slug segment is not
+        # required to load the grid, so we point at /tienda/.../catst{id} via the id only.
+        url = f"{BASE_URL}/tienda/catst{eid}"
+        await self._goto(page, url)
+        await page.wait_for_selector("div.m-product-card", timeout=30000)
+
+        products: list[NormalizedProduct] = []
+        page_num = 0
+        while len(products) < limit:
+            html = await page.content()
+            organic = [p for p in parse_listing_html(html) if not p.is_sponsored]
+            products.extend(organic)
+            await self._polite_sleep()
+
+            # ponytail: single-page fetch; ML-style "next" links vary and can't be verified from
+            # this sandbox. Add real pagination once the fixture is captured from residential IP.
+            break
+
+        return products[:limit]
+
+    async def get_item_detail(self, external_id: str) -> NormalizedProduct | None:
+        page = await self._ensure_page()
+        response = await self._goto(page, f"{BASE_URL}/tienda/pdp/_/{external_id}")
+        if response is not None and response.status in (404, 410):
+            return None
+        await page.wait_for_selector("#__NEXT_DATA__", timeout=30000)
+        return parse_pdp_html(await page.content())
+
+    async def _goto(self, page: Any, url: str) -> Any | None:
+        response = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        for attempt in range(MAX_RETRIES):
+            if response is None or response.status < 500:
+                return response
+            delay = 2**attempt + random.uniform(0, 1)
+            logger.warning("Liverpool error %s, retry %d/%d after %.1fs", response.status, attempt + 1, MAX_RETRIES, delay)
+            await asyncio.sleep(delay)
+            response = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        raise RuntimeError(f"Liverpool unavailable after {MAX_RETRIES} retries: {url}")
+
+    async def _polite_sleep(self) -> None:
+        # Conservative rate limiting with jitter; robots.txt allows all agents.
+        await asyncio.sleep(random.uniform(0.8, 1.6))
+
+    async def close(self) -> None:
+        if self._browser is not None:
+            await self._browser.close()
+        if self._playwright is not None:
+            await self._playwright.stop()
+        self._browser = None
+        self._page = None
+        self._playwright = None
