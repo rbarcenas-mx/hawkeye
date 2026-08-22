@@ -223,3 +223,28 @@ The hexagonal architecture is designed for adding platforms without touching cor
 3. No changes to `domain/`, `application/`, or `api/` needed
 
 Amazon (via Keepa API, deferred) follows this pattern: `adapters/amazon/client.py` + `adapters/amazon/normalizer.py`. The Equivalence entity (also deferred) connects products across the registered adapters.
+
+## 8. Deal Validation Sources (Resale Use Case)
+
+The resale purpose (buy low, resell) means the store's own `originalPrice` cannot be trusted: Liverpool inflates its reference price to simulate a discount (verified on product 38: HP 14-hc0250la shown at "44.5% off" against a $19,829 reference while the real market price is $10k-$13k). Deal detection must therefore compare against an independent market baseline.
+
+### Evaluated Sources
+
+| Source | Price history | Covers Liverpool | Cost | Verdict |
+|---|---|---|---|---|
+| Keepa API | Yes (solid, ~7B products) | No — Amazon only (incl. Amazon MX, domain 11) | From €49/mo (20 tok/min, no free tier) | Good Amazon-market proxy, not the store's own price history |
+| PromoDescuentos | No official API | Indirectly (community posts Liverpool deals) | Free | Curated deal feed, useful as a signal source |
+| HawkEye own history | Yes (built-in `max_historical_price`) | Yes | $0 | The real store price history, accumulated over time |
+
+### PromoDescuentos RSS (verified 2026-08-22)
+
+- Public feed: `https://www.promodescuentos.com/rss/todas` (~30 deals per fetch), no auth required.
+- Each `<item>` carries: `<pepper:merchant name="Amazon" price="$699"/>`, `<category>`, `<title>`, `<description>`, `<link>`, `<pubDate>`, `<guid>`, and `<media:thumbnail>`.
+- Merchants observed: Amazon, Walmart, Mercado Libre, Costco, Sam's Club, Home Depot, Coppel, AliExpress, and more.
+- **Limitation:** the feed provides only the deal price — no original price, no discount %, and no store SKU/link to the merchant product page. Cross-referencing a deal to a specific HawkEye product (e.g. a Liverpool SKU) would require scraping the deal page on promodescuentos.com.
+
+### Recommendation (phased)
+
+1. **Now — own history is the baseline:** run `run_once` daily so HawkEye accumulates a real Liverpool price history; define "real deal" as price below a percentage of the store's own historical low/median, independent of `originalPrice`.
+2. **Soon — PromoDescuentos as a curated signal:** add a `promodescuentos` adapter over the RSS feed (httpx, no Playwright) to store snapshots of curated deals (platform=`promodescuentos`, merchant in metadata). This gives a community-validated "good price" history at zero cost. Deferred: scraping each deal page to recover the merchant SKU for cross-platform equivalence.
+3. **Later — Keepa for Amazon validation:** only if the Amazon resale channel justifies the €49/mo subscription. It provides a strong independent Amazon baseline (AMZ/third-party new price history) to cross-check Amazon deals; it cannot validate Liverpool prices.
