@@ -1,4 +1,4 @@
-from hawkeye.domain.models import PriceSnapshot, Product, ReferenceType, Run
+from hawkeye.domain.models import DiscountThreshold, Product, ReferenceType
 
 
 def compute_discount(
@@ -33,3 +33,31 @@ def is_deal(discount_percentage: float | None, threshold: float) -> bool:
     if discount_percentage is None:
         return False
     return discount_percentage >= threshold
+
+
+class DiscountCalculator:
+    """Domain service: compute discount percentage and reference type."""
+
+    @staticmethod
+    def compute(
+        product: Product,
+        current_price: float,
+        official_reference_price: float | None,
+    ) -> tuple[float, ReferenceType, float | None]:
+        return compute_discount(product, current_price, official_reference_price)
+
+
+class ThresholdResolver:
+    """Domain service: return the discount percentage of the applicable threshold."""
+
+    @staticmethod
+    def resolve(threshold: DiscountThreshold) -> float:
+        return threshold.discount_percentage
+
+
+class OfferDetector:
+    """Domain service: decide whether a discount qualifies as a deal."""
+
+    @staticmethod
+    def is_deal(discount_percentage: float | None, threshold: float) -> bool:
+        return is_deal(discount_percentage, threshold)

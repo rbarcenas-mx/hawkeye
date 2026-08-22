@@ -5,8 +5,9 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     """Application settings loaded from environment or .env file.
 
-    Secrets are stored in Windows Credential Manager or .env file.
-    This module only loads what it sees; it does not manage storage.
+    Secrets are resolved by `hawkeye.adapters.secrets` first (Windows Credential
+    Manager / keyring, then ~/.hawkeye/.env). This module declares the fallback
+    values and paths expected by that adapter.
     """
 
     # Database

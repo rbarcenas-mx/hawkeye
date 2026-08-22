@@ -13,7 +13,7 @@ class PlatformAdapter(ABC):
     @property
     @abstractmethod
     def platform_name(self) -> str:
-        """Unique identifier for this platform (e.g., 'mercadolibre')."""
+        """Unique identifier for this platform (e.g., 'liverpool')."""
 
     @abstractmethod
     async def authenticate(self) -> None:

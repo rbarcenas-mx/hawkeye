@@ -4,7 +4,8 @@ from typing import Any
 
 
 class PlatformName(str, Enum):
-    MERCADOLIBRE = "mercadolibre"
+    LIVERPOOL = "liverpool"
+    MERCADOLIBRE = "mercadolibre"  # deferred
 
 
 class ReferenceType(str, Enum):
@@ -82,6 +83,7 @@ class Product:
         first_seen: datetime,
         last_seen: datetime,
         active: bool,
+        target_resale_price: float | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         self.id = id
@@ -92,6 +94,7 @@ class Product:
         self.thumbnail_url = thumbnail_url
         self.current_price = current_price
         self.max_historical_price = max_historical_price
+        self.target_resale_price = target_resale_price
         self.first_seen = first_seen
         self.last_seen = last_seen
         self.active = active

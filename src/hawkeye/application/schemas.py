@@ -27,6 +27,7 @@ class NormalizedProduct(BaseModel):
     current_price: float = Field(gt=0)
     official_reference_price: float | None = Field(default=None, gt=0)
     currency: str
+    is_sponsored: bool = False
 
     @field_validator("current_price", "official_reference_price", mode="before")
     @classmethod
@@ -46,9 +47,9 @@ class PlatformAdapter(BaseModel):
 
 class ThresholdOverride(BaseModel):
     scope: str
-    platform_id: int | None
-    category_id: int | None
-    product_id: int | None
+    platform_id: int | None = None
+    category_id: int | None = None
+    product_id: int | None = None
     discount_percentage: float = Field(gt=0, le=100)
 
 
@@ -70,10 +71,3 @@ class DealFilter(BaseModel):
     limit: int = 50
     offset: int = 0
 
-
-class PriceHistoryPoint(BaseModel):
-    date: datetime
-    price: float
-    is_deal: bool
-    reference_type: str
-    discount_percentage: float | None

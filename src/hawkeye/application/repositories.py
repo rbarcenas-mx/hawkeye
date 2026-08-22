@@ -74,6 +74,10 @@ class CategoryRepository(ABC):
         """Return active categories for a platform."""
 
     @abstractmethod
+    def find_by_id(self, category_id: int) -> Category | None:
+        """Return a category by internal id regardless of active status."""
+
+    @abstractmethod
     def upsert(self, category: Category) -> Category:
         """Insert or update a category by (platform_id, external_id)."""
 
