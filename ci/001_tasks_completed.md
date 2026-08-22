@@ -179,3 +179,13 @@
 **Commits:** a5b0b18 → 77d5b4d → e672365 → 4f2afdb → 57538c5 → 4773c77 → d58ac67 → 23d5811 → b1c569a
 **Tracked files:** 105
 
+
+### Ship Log
+
+**Shipped**: 2026-08-22
+**Branch**: main
+**Commits**: a9af1ea..a3165c5 (14 commits)
+**Pre-flight**: PASSED (mypy strict, pip install, 22 pytest)
+**Review**: pr-review-expert (22 batches) → REQUEST_CHANGES → 15 fixes aplicados
+**CI**: skipped (no GitHub Actions configured)
+**Status**: ✅ Shipped
