@@ -147,7 +147,7 @@ class EquivalenceORM(Base):
 
 
 @event.listens_for(engine, "connect")
-def _set_sqlite_pragma(dbapi_conn, connection_record):
+def _set_sqlite_pragma(dbapi_conn: Any, connection_record: Any) -> None:
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA journal_mode=WAL;")
     cursor.execute("PRAGMA foreign_keys=ON;")

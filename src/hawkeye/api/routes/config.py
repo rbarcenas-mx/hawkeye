@@ -1,7 +1,10 @@
+from collections.abc import Generator
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from hawkeye.adapters.sql.uow import UnitOfWork
@@ -27,27 +30,30 @@ class CategoryTogglePayload(BaseModel):
     categories: list[CategoryToggle]
 
 
-def get_uow() -> UnitOfWork:
+def get_uow() -> Generator[UnitOfWork, None, None]:
     with UnitOfWork() as uow:
         yield uow
 
 
 @page_router.get("/config", response_class=HTMLResponse)
 def config_page(request: Request) -> HTMLResponse:
-    return request.app.state.templates.TemplateResponse(request=request, name="config.html.j2", context={})
+    templates: Jinja2Templates = request.app.state.templates
+    return templates.TemplateResponse(request=request, name="config.html.j2", context={})
 
 
 @page_router.get("/setup", response_class=HTMLResponse)
 def setup_page(request: Request) -> HTMLResponse:
-    return request.app.state.templates.TemplateResponse(request=request, name="setup.html.j2", context={})
+    templates: Jinja2Templates = request.app.state.templates
+    return templates.TemplateResponse(request=request, name="setup.html.j2", context={})
 
 
 @router.get("")
-def get_config(uow: UnitOfWork = Depends(get_uow)) -> dict:
+def get_config(uow: UnitOfWork = Depends(get_uow)) -> dict[str, Any]:
     with uow:
         platforms = uow.platforms.find_active()
-        categories = {}
+        categories: dict[str, list[dict[str, Any]]] = {}
         for platform in platforms:
+            assert platform.id is not None
             categories[platform.name] = [
                 {"id": c.id, "external_id": c.external_id, "name": c.name, "active": c.active}
                 for c in uow.categories.find_active_by_platform(platform.id)
@@ -76,12 +82,12 @@ def get_config(uow: UnitOfWork = Depends(get_uow)) -> dict:
 async def add_platform(
     payload: PlatformPayload,
     uow: UnitOfWork = Depends(get_uow),
-) -> dict:
+) -> dict[str, Any]:
     return await ConfigurePlatform(uow).configure(payload.category_ids)
 
 
 @router.post("/categories")
-def update_categories(payload: CategoryTogglePayload, uow: UnitOfWork = Depends(get_uow)) -> dict:
+def update_categories(payload: CategoryTogglePayload, uow: UnitOfWork = Depends(get_uow)) -> dict[str, Any]:
     with uow:
         for entry in payload.categories:
             existing = uow.categories.find_by_id(entry.id)
@@ -99,7 +105,7 @@ def update_categories(payload: CategoryTogglePayload, uow: UnitOfWork = Depends(
 
 
 @router.get("/thresholds")
-def list_thresholds(uow: UnitOfWork = Depends(get_uow)) -> list[dict]:
+def list_thresholds(uow: UnitOfWork = Depends(get_uow)) -> list[dict[str, Any]]:
     with uow:
         return [
             {
@@ -116,7 +122,7 @@ def list_thresholds(uow: UnitOfWork = Depends(get_uow)) -> list[dict]:
 
 
 @router.post("/thresholds")
-def set_threshold(payload: ThresholdOverride, uow: UnitOfWork = Depends(get_uow)) -> dict:
+def set_threshold(payload: ThresholdOverride, uow: UnitOfWork = Depends(get_uow)) -> dict[str, Any]:
     with uow:
         saved = uow.thresholds.save(
             DiscountThreshold(

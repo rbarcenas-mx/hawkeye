@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import dotenv
 
@@ -39,7 +39,7 @@ class SecretsAdapter:
         if self._keyring is None:
             return None
         try:
-            return self._keyring.get_password("hawkeye", key)
+            return cast(str | None, self._keyring.get_password("hawkeye", key))
         except Exception:
             return None
 

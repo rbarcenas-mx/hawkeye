@@ -1,3 +1,7 @@
+from datetime import datetime
+from collections.abc import Generator
+from typing import Any
+
 from fastapi import APIRouter, Depends
 
 from hawkeye.adapters.sql.uow import UnitOfWork
@@ -7,7 +11,7 @@ from hawkeye.application.use_cases import GetOffers
 router = APIRouter(prefix="/api/offers", tags=["offers"])
 
 
-def get_uow() -> UnitOfWork:
+def get_uow() -> Generator[UnitOfWork, None, None]:
     with UnitOfWork() as uow:
         yield uow
 
@@ -22,10 +26,8 @@ def list_offers(
     limit: int = 50,
     offset: int = 0,
     uow: UnitOfWork = Depends(get_uow),
-) -> dict:
-    from datetime import datetime
-
-    def _parse(value: str | None):
+) -> dict[str, Any]:
+    def _parse(value: str | None) -> datetime | None:
         return datetime.fromisoformat(value) if value else None
 
     filter = DealFilter(

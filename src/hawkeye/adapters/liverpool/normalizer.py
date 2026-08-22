@@ -57,13 +57,14 @@ def parse_listing_html(html: str, platform: str = "liverpool") -> list[Normalize
             " ", strip=True
         ).lower()
 
+        img = card.select_one("img")
         products.append(
             NormalizedProduct(
-                external_id=external_id,
+                external_id=str(external_id),
                 platform=platform,
                 title=title_el.get_text(strip=True),
-                url=link["href"],
-                thumbnail_url=card.select_one("img").get("src") if card.select_one("img") else None,
+                url=str(link["href"]),
+                thumbnail_url=str(img.get("src")) if img else None,
                 current_price=current_price,
                 official_reference_price=original_price,
                 currency="MXN",
@@ -103,13 +104,14 @@ def parse_pdp_html(html: str, platform: str = "liverpool") -> NormalizedProduct:
     url = link.get("href") if link else None
     h1 = soup.find("h1")
     title = data.get("title") or (h1.get_text(strip=True) if h1 else "") or ""
+    img = soup.select_one("img")
 
     return NormalizedProduct(
         external_id=external_id,
         platform=platform,
         title=title,
-        url=url or f"https://www.liverpool.com.mx/tienda/pdp/{external_id}",
-        thumbnail_url=soup.select_one("img").get("src") if soup.select_one("img") else None,
+        url=str(url) if url else f"https://www.liverpool.com.mx/tienda/pdp/{external_id}",
+        thumbnail_url=str(img.get("src")) if img else None,
         current_price=current_price,
         official_reference_price=_parse_price(str(price_info.get("originalPrice") or "")),
         currency="MXN",

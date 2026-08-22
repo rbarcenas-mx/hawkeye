@@ -1,5 +1,9 @@
+from collections.abc import Generator
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 
 from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.use_cases import ExploreAndDetectDeals, GetRunHistory
@@ -7,19 +11,19 @@ from hawkeye.application.use_cases import ExploreAndDetectDeals, GetRunHistory
 router = APIRouter(tags=["runs"])
 
 
-def get_uow() -> UnitOfWork:
+def get_uow() -> Generator[UnitOfWork, None, None]:
     with UnitOfWork() as uow:
         yield uow
 
 
 @router.post("/api/run")
-async def trigger_run(uow: UnitOfWork = Depends(get_uow)) -> dict:
+async def trigger_run(uow: UnitOfWork = Depends(get_uow)) -> dict[str, Any]:
     result = await ExploreAndDetectDeals(uow).run(trigger="manual")
     return {"run_id": result["run_id"]}
 
 
 @router.get("/api/runs")
-def list_runs(uow: UnitOfWork = Depends(get_uow)) -> list[dict]:
+def list_runs(uow: UnitOfWork = Depends(get_uow)) -> list[dict[str, Any]]:
     runs = GetRunHistory(uow).run()
     return [
         {
@@ -48,6 +52,7 @@ def runs_page(request: Request, uow: UnitOfWork = Depends(get_uow)) -> HTMLRespo
         }
         for r in runs
     ]
-    return request.app.state.templates.TemplateResponse(
+    templates: Jinja2Templates = request.app.state.templates
+    return templates.TemplateResponse(
         request=request, name="runs.html.j2", context={"runs": rows}
     )

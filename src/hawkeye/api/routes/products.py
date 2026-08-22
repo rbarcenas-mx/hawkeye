@@ -1,7 +1,10 @@
 import json
+from collections.abc import Generator
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 
 from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.use_cases import GetProductHistory
@@ -9,13 +12,13 @@ from hawkeye.application.use_cases import GetProductHistory
 router = APIRouter()
 
 
-def get_uow() -> UnitOfWork:
+def get_uow() -> Generator[UnitOfWork, None, None]:
     with UnitOfWork() as uow:
         yield uow
 
 
 @router.get("/api/products/{product_id}/history")
-def product_history(product_id: int, uow: UnitOfWork = Depends(get_uow)) -> list[dict]:
+def product_history(product_id: int, uow: UnitOfWork = Depends(get_uow)) -> list[dict[str, Any]]:
     points = GetProductHistory(uow).run(product_id)
     return [
         {
@@ -47,7 +50,7 @@ def product_detail(request: Request, product_id: int, uow: UnitOfWork = Depends(
         }
         for p in points
     ]
-    templates = request.app.state.templates
+    templates: Jinja2Templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
         name="product_detail.html.j2",

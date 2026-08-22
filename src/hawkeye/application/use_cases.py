@@ -44,6 +44,7 @@ class ConfigurePlatform:
             platform = self._uow.platforms.upsert(
                 Platform(id=None, name=adapter.platform_name, active=True, config={})
             )
+            assert platform.id is not None
             active_categories = []
             for cat in available:
                 is_active = cat.external_id in selected_ids
@@ -76,19 +77,27 @@ class ExploreAndDetectDeals:
         self._adapter_factory = adapter_factory
         self._max_items_per_category = max_items_per_category
 
-    async def run(self, trigger: str = "manual") -> int:
+    async def run(self, trigger: str = "manual") -> dict[str, Any]:
         with self._uow:
             stale = self._uow.runs.find_stale_locks()
             for run in stale:
+                assert run.id is not None
                 self._uow.runs.mark_failed(run.id, [{"error": "stale lock recovered"}])
 
             in_progress = self._uow.runs.find_in_progress()
             if in_progress:
                 logger.warning("Run %s already in progress; skipping", in_progress.id)
-                return in_progress.id
+                return {
+                    "run_id": in_progress.id,
+                    "products_seen": 0,
+                    "snapshots_saved": 0,
+                    "deals_detected": 0,
+                    "errors": [],
+                }
 
             run = self._uow.runs.create(trigger)
             run_id = run.id
+            assert run_id is not None
 
             errors: list[dict[str, Any]] = []
             total_snapshots = 0
@@ -99,6 +108,7 @@ class ExploreAndDetectDeals:
                 adapter = self._adapter_factory()
                 try:
                     await adapter.authenticate()
+                    assert platform.id is not None
                     categories = self._uow.categories.find_active_by_platform(platform.id)
                     for category in categories:
                         try:
@@ -112,6 +122,7 @@ class ExploreAndDetectDeals:
 
                         logger.info("Category %s: %d items", category.external_id, len(products))
                         for normalized in products:
+                            assert category.id is not None
                             product = self._to_product(platform.id, normalized)
                             saved = self._uow.products.upsert_by_external_id(product)
                             if self._process_product(saved, category.id, run_id):
