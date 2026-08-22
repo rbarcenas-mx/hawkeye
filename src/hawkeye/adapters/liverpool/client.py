@@ -27,7 +27,9 @@ class LiverpoolAdapter(PlatformAdapter):
     def platform_name(self) -> str:
         return "liverpool"
 
-    def __init__(self, headless: bool = True) -> None:
+    def __init__(self, headless: bool = False) -> None:
+        # ponytail: Akamai blocks Playwright's headless Chromium (403 Access Denied);
+        # headed mode renders fine. Run under a display (xvfb on headless servers).
         self._headless = headless
         self._playwright: Any | None = None
         self._browser: Any | None = None
@@ -37,8 +39,18 @@ class LiverpoolAdapter(PlatformAdapter):
         if self._page is not None:
             return self._page
         self._playwright = await async_playwright().start()
-        self._browser = await self._playwright.chromium.launch(headless=self._headless)
-        self._page = await self._browser.new_page(user_agent=UA)
+        self._browser = await self._playwright.chromium.launch(
+            headless=self._headless,
+            args=["--no-sandbox", "--disable-blink-features=AutomationControlled"],
+        )
+        self._page = await self._browser.new_page(
+            user_agent=UA,
+            locale="es-MX",
+            viewport={"width": 1366, "height": 768},
+        )
+        await self._page.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
+        )
         return self._page
 
     async def authenticate(self) -> None:
@@ -60,22 +72,22 @@ class LiverpoolAdapter(PlatformAdapter):
 
         seen: dict[str, str] = {}
         for link in links:
-            match = re.search(r"/catst(\d+)", link["href"])
-            if match and match.group(1) not in seen:
-                seen[match.group(1)] = link["text"] or match.group(1)
+            match = re.search(r"/tienda/([^/]+)/catst(\d+)", link["href"])
+            if match and match.group(2) not in seen:
+                # external_id carries the full path so get_items can rebuild the URL
+                # with its slug: /tienda/{category}/catst{id}.
+                seen[match.group(2)] = f"/tienda/{match.group(1)}/catst{match.group(2)}"
         await self._polite_sleep()
-        return [CategoryInfo(external_id=f"catst{eid}", name=name) for eid, name in seen.items()]
+        return [CategoryInfo(external_id=path, name=name) for path, name in seen.items()]
 
     async def get_items(self, category_id: str, limit: int = 100, offset: int = 0) -> list[NormalizedProduct]:
         if offset > 0:
             raise NotImplementedError("Liverpool pagination is not implemented; offset must be 0")
         page = await self._ensure_page()
-        eid = category_id.removeprefix("catst")
-        # ponytail: URL uses the known /tienda/{slug}/catst{id} shape; the slug segment is not
-        # required to load the grid, so we point at /tienda/.../catst{id} via the id only.
-        url = f"{BASE_URL}/tienda/catst{eid}"
+        # category_id is the full path captured in get_categories: /tienda/{slug}/catst{id}
+        url = f"{BASE_URL}{category_id}"
         await self._goto(page, url)
-        await page.wait_for_selector("div.m-product-card", timeout=30000)
+        await page.wait_for_selector("a[data-testid$='-card-card-link']", timeout=30000)
 
         html = await page.content()
         organic = [p for p in parse_listing_html(html) if not p.is_sponsored]

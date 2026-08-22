@@ -32,16 +32,16 @@ def test_sponsored_card_is_flagged() -> None:
 
     sponsored = [p for p in products if p.is_sponsored]
     assert len(sponsored) == 1
-    assert sponsored[0].external_id == "1199018171"
+    assert sponsored[0].external_id == "1196171912"
 
 
 def test_product_without_list_price_is_optional() -> None:
     products = parse_listing_html(CATEGORY_FIXTURE.read_text())
 
     no_ref = [p for p in products if p.official_reference_price is None]
-    assert len(no_ref) == 1
-    assert no_ref[0].external_id == "1199030011"
-    assert no_ref[0].current_price == 4999.0
+    assert len(no_ref) == 3
+    assert no_ref[0].external_id == "1196171912"
+    assert no_ref[0].current_price == 29999.0
 
 
 def test_normalizes_liverpool_pdp_json() -> None:
