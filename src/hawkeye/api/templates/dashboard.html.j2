@@ -1,0 +1,54 @@
+{% extends "base.html.j2" %}
+{% block title %}HawkEye · Dashboard{% endblock %}
+{% block content %}
+  <h1>Ofertas detectadas</h1>
+  <p>
+    <a class="btn" href="/run" onclick="fetch('/api/run',{method:'POST'}).then(()=>setTimeout(()=>location.reload(),1500));return false;">Ejecutar exploración</a>
+  </p>
+
+  <form id="filters">
+    <label>Plataforma: <input name="platform_id" type="number" placeholder="id"></label>
+    <label>Categoría: <input name="category_id" type="number" placeholder="id"></label>
+    <label>Desde: <input name="date_from" type="date"></label>
+    <label>Hasta: <input name="date_to" type="date"></label>
+    <label>Descuento mín. %: <input name="min_discount" type="number" step="0.1" placeholder="20"></label>
+    <button class="btn" type="submit">Filtrar</button>
+  </form>
+
+  <div id="deals-table">
+    {% include "_deals_table.html.j2" %}
+  </div>
+
+  <script>
+    document.getElementById('filters').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = Object.fromEntries(new FormData(e.target).entries());
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(raw)) {
+        if (v !== '') params.append(k, v);
+      }
+      const res = await fetch('/api/offers?' + params.toString());
+      const data = await res.json();
+      renderDeals(data.results, data.total);
+    });
+
+    function renderDeals(deals, total) {
+      const table = document.getElementById('deals-table');
+      if (!deals.length) {
+        table.innerHTML = '<div class="empty">Sin ofertas para esos filtros.</div>';
+        return;
+      }
+      const rows = deals.map(d => `
+        <tr>
+          <td><a href="${d.product_url}" target="_blank" rel="noopener">${d.product_name}</a> · <a href="/products/${d.product_id}">ver historial</a></td>
+          <td>${d.platform_name}</td>
+          <td>${d.category_name}</td>
+          <td>$${d.current_price.toFixed(2)} <small>MXN</small></td>
+          <td>$${d.reference_price_final.toFixed(2)}</td>
+          <td><span class="badge ok">${d.discount_percentage.toFixed(1)}%</span></td>
+          <td>${new Date(d.timestamp).toLocaleString('es-MX')}</td>
+        </tr>`).join('');
+      table.innerHTML = `<table><thead><tr><th>Producto</th><th>Plataforma</th><th>Categoría</th><th>Precio</th><th>Ref.</th><th>Descuento</th><th>Detectado</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+  </script>
+{% endblock %}

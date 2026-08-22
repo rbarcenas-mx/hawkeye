@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HawkEye{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #1f2933; }
+    nav { background: #1f2933; color: #fff; padding: 0.75rem 1.5rem; display: flex; gap: 1.5rem; align-items: center; }
+    nav a { color: #cbd5e1; text-decoration: none; }
+    nav a:hover { color: #fff; }
+    nav .brand { font-weight: 700; color: #fff; }
+    main { max-width: 1100px; margin: 1.5rem auto; padding: 0 1.5rem; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    th, td { padding: 0.6rem 0.75rem; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #eef2f7; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge.ok { background: #dcfce7; color: #15803d; }
+    .badge.warn { background: #fef3c7; color: #b45309; }
+    .badge.err { background: #fee2e2; color: #b91c1c; }
+    .btn { display: inline-block; padding: 0.45rem 1rem; border-radius: 6px; background: #2563eb; color: #fff; text-decoration: none; border: none; cursor: pointer; }
+    .btn:hover { background: #1d4ed8; }
+    .empty { text-align: center; color: #64748b; padding: 3rem 0; }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <nav>
+    <span class="brand">HawkEye</span>
+    <a href="/">Dashboard</a>
+    <a href="/config">Config</a>
+    <a href="/runs">Run History</a>
+  </nav>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

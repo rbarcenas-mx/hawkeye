@@ -1,0 +1,60 @@
+{% extends "base.html.j2" %}
+{% block title %}HawkEye · {{ product.name }}{% endblock %}
+{% block head %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+{% block content %}
+  <h1>{{ product.name }}</h1>
+  <p>
+    <a href="{{ product.url }}" target="_blank" rel="noopener">Ver en Liverpool</a> ·
+    Precio actual: <strong>${{ "%.2f"|format(product.current_price) }}</strong> MXN ·
+    Máx. histórico: ${{ "%.2f"|format(product.max_historical_price) }}
+  </p>
+
+  <canvas id="historyChart" width="900" height="400"></canvas>
+
+  <script>
+    const history = JSON.parse('{{ history_json }}');
+    if (history.length === 0) {
+      document.getElementById('historyChart').insertAdjacentHTML('afterend', '<p class="empty">Sin snapshots todavía.</p>');
+    } else {
+      const chart = new Chart(document.getElementById('historyChart'), {
+        type: 'line',
+        data: {
+          labels: history.map(p => p.date.slice(0, 10)),
+          datasets: [
+            {
+              label: 'Precio (MXN)',
+              data: history.map(p => p.price),
+              borderColor: '#2563eb',
+              pointBackgroundColor: history.map(p => p.is_deal ? '#15803d' : '#2563eb'),
+              fill: false,
+            },
+            {
+              label: 'Máx. histórico',
+              data: history.map(() => {{ product.max_historical_price }}),
+              borderColor: '#b91c1c',
+              borderDash: [6, 4],
+              pointRadius: 0,
+              fill: false,
+            }
+          ]
+        },
+        options: {
+          scales: { y: { beginAtZero: false } },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const p = history[ctx.dataIndex];
+                  return (p.is_deal ? 'Oferta' : 'No es oferta') +
+                         (p.discount_percentage != null ? ' · -' + p.discount_percentage.toFixed(1) + '%' : '');
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  </script>
+{% endblock %}

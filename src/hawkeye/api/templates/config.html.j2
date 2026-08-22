@@ -1,0 +1,33 @@
+{% extends "base.html.j2" %}
+{% block title %}HawkEye · Configuración{% endblock %}
+{% block content %}
+  <h1>Configuración</h1>
+  <p><a class="btn" href="/setup">Configurar categorías de Liverpool</a></p>
+
+  <h2>Umbrales</h2>
+  <form method="post" action="/api/config/thresholds" data-json>
+    <p>
+      <label>Scope:
+        <select name="scope">
+          <option value="global">Global</option>
+          <option value="platform">Plataforma</option>
+          <option value="category">Categoría</option>
+          <option value="product">Producto</option>
+        </select>
+      </label>
+      <label>Descuento %: <input type="number" name="discount_percentage" min="1" max="100" step="0.1" value="20" required></label>
+      <button class="btn" type="submit">Guardar umbral</button>
+    </p>
+  </form>
+  <script>
+    document.querySelectorAll('form[data-json]').forEach(form => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.discount_percentage = Number(data.discount_percentage);
+        const res = await fetch(form.action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+        if (res.ok) { location.reload(); } else { alert('Error: ' + await res.text()); }
+      });
+    });
+  </script>
+{% endblock %}

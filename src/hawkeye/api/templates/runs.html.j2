@@ -1,0 +1,35 @@
+{% extends "base.html.j2" %}
+{% block title %}HawkEye · Historial de ejecuciones{% endblock %}
+{% block content %}
+  <h1>Historial de ejecuciones</h1>
+  {% if runs %}
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Inicio</th><th>Fin</th><th>Estado</th><th>Trigger</th><th>Errores</th></tr>
+      </thead>
+      <tbody>
+        {% for r in runs %}
+          <tr>
+            <td>{{ r['id'] }}</td>
+            <td>{{ r['started_at'].strftime('%Y-%m-%d %H:%M') if r['started_at'] else '—' }}</td>
+            <td>{{ r['finished_at'].strftime('%Y-%m-%d %H:%M') if r['finished_at'] else '—' }}</td>
+            <td>
+              {% set cls = 'ok' if r['status'] == 'completed' else ('warn' if r['status'] == 'partial' else 'err') %}
+              <span class="badge {{ cls }}">{{ r['status'] }}</span>
+            </td>
+            <td>{{ r['trigger'] }}</td>
+            <td>
+              {% if r['errors'] %}
+                {% for e in r['errors'] %}
+                  <span title="{{ e.get('error', e) }}">{{ e.get('category') or e.get('platform') or '?' }}</span>
+                {% endfor %}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty">Sin ejecuciones todavía.</div>
+  {% endif %}
+{% endblock %}

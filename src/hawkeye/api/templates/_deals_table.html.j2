@@ -1,0 +1,33 @@
+{% if deals %}
+  <table>
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th>Plataforma</th>
+        <th>Categoría</th>
+        <th>Precio</th>
+        <th>Ref.</th>
+        <th>Descuento</th>
+        <th>Detectado</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in deals %}
+        <tr>
+          <td><a href="{{ d['product_url'] }}" target="_blank" rel="noopener">{{ d['product_name'] }}</a> · <a href="/products/{{ d['product_id'] }}">ver historial</a></td>
+          <td>{{ d['platform_name'] }}</td>
+          <td>{{ d['category_name'] }}</td>
+          <td>${{ "%.2f"|format(d['current_price']) }} <small>MXN</small></td>
+          <td>${{ "%.2f"|format(d['reference_price_final']) }}</td>
+          <td><span class="badge ok">{{ "%.1f"|format(d['discount_percentage']) }}%</span></td>
+          <td>{{ d['timestamp'].strftime('%Y-%m-%d %H:%M') }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <div class="empty">
+    <p>Sin ofertas aún.</p>
+    <p>Configura Liverpool y ejecuta una exploración.</p>
+  </div>
+{% endif %}
