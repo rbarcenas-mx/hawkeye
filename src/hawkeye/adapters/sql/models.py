@@ -6,11 +6,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     event,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -59,6 +61,7 @@ class ProductORM(Base):
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     current_price: Mapped[float] = mapped_column(Float, nullable=False)
     max_historical_price: Mapped[float] = mapped_column(Float, nullable=False)
+    target_resale_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     last_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -85,6 +88,14 @@ class PriceSnapshotORM(Base):
     is_deal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     raw_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    __table_args__ = (
+        Index("ix_price_snapshot_product_timestamp", "product_id", "timestamp"),
+        Index("ix_price_snapshot_category_timestamp", "category_id", "timestamp"),
+        Index("ix_price_snapshot_run_id", "run_id"),
+        Index("ix_price_snapshot_is_deal", "is_deal"),
+        Index("ix_price_snapshot_timestamp", "timestamp"),
+    )
+
 
 class DiscountThresholdORM(Base):
     __tablename__ = "discount_threshold"
@@ -97,6 +108,18 @@ class DiscountThresholdORM(Base):
     discount_percentage: Mapped[float] = mapped_column(Float, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    __table_args__ = (
+            Index(
+                "uq_discount_threshold_active_scope_targets",
+                "scope",
+                "platform_id",
+                "category_id",
+                "product_id",
+                unique=True,
+                sqlite_where=text("active = 1"),
+            ),
+    )
 
 
 class RunORM(Base):

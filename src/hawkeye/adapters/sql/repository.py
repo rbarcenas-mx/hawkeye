@@ -53,6 +53,7 @@ class SQLProductRepository(ProductRepository):
                 thumbnail_url=product.thumbnail_url,
                 current_price=product.current_price,
                 max_historical_price=product.max_historical_price,
+                target_resale_price=product.target_resale_price,
                 first_seen=product.first_seen,
                 last_seen=product.last_seen,
                 active=product.active,
@@ -90,6 +91,7 @@ class SQLProductRepository(ProductRepository):
             thumbnail_url=orm.thumbnail_url,
             current_price=orm.current_price,
             max_historical_price=orm.max_historical_price,
+            target_resale_price=orm.target_resale_price,
             first_seen=orm.first_seen,
             last_seen=orm.last_seen,
             active=orm.active,
@@ -151,10 +153,14 @@ class SQLSnapshotRepository(SnapshotRepository):
         ]
 
     def find_deals(self, filter: DealFilter) -> list[dict[str, Any]]:
-        query = self._session.query(PriceSnapshotORM, ProductORM, CategoryORM).join(
+        query = self._session.query(
+            PriceSnapshotORM, ProductORM, CategoryORM, PlatformORM
+        ).join(
             ProductORM, PriceSnapshotORM.product_id == ProductORM.id
         ).join(
             CategoryORM, PriceSnapshotORM.category_id == CategoryORM.id
+        ).join(
+            PlatformORM, ProductORM.platform_id == PlatformORM.id
         ).filter(PriceSnapshotORM.is_deal == True)
 
         if filter.platform_id is not None:
@@ -183,6 +189,7 @@ class SQLSnapshotRepository(SnapshotRepository):
                 "product_name": row.ProductORM.name,
                 "product_url": row.ProductORM.url,
                 "thumbnail_url": row.ProductORM.thumbnail_url,
+                "platform_name": row.PlatformORM.name,
                 "category_name": row.CategoryORM.name,
                 "current_price": row.PriceSnapshotORM.price,
                 "reference_price_final": row.PriceSnapshotORM.reference_price_final,
@@ -280,6 +287,10 @@ class SQLCategoryRepository(CategoryRepository):
             .all()
         )
         return [self._to_domain(row) for row in rows]
+
+    def find_by_id(self, category_id: int) -> Category | None:
+        orm = self._session.query(CategoryORM).filter_by(id=category_id).first()
+        return self._to_domain(orm) if orm else None
 
     def upsert(self, category: Category) -> Category:
         orm = (
