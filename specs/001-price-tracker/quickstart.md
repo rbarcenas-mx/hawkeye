@@ -7,7 +7,7 @@
 - Windows 10/11 with WSL2 enabled and a Linux distribution installed
 - Python 3.11+ (in WSL2)
 - Git (in WSL2)
-- A Mercado Libre developer account with a registered application (for `client_id` / `client_secret`)
+- No credentials needed — the MVP platform (Liverpool) is scraped without authentication
 
 ## Setup
 
@@ -23,31 +23,25 @@ source .venv/bin/activate
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Configure credentials
-# Option A: Windows Credential Manager (via keyring)
-python -m hawkeye.config set-credentials --platform mercadolibre
-# Prompts for: client_id, client_secret → stored in Credential Manager
-
-# Option B: .env file (outside repo)
-echo "ML_CLIENT_ID=your_client_id" >> ~/.hawkeye/.env
-echo "ML_CLIENT_SECRET=your_client_secret" >> ~/.hawkeye/.env
+# 4. Install Playwright's browser engine (required for Liverpool rendering)
+playwright install chromium
 
 # 5. Initialize the database
 python -m hawkeye db init
 # Creates ~/.hawkeye/hawkeye.db with schema (Alembic migrations)
 
 # 6. Configure categories to track
-python -m hawkeye config add-platform --name mercadolibre
+python -m hawkeye config add-platform --name liverpool
 python -m hawkeye config fetch-categories
-# Shows available ML categories; user picks which to track
-python -m hawkeye config track-category --id MLM1051  # Example: "Electrónicos"
+# Shows available Liverpool categories; user picks which to track
+python -m hawkeye config track-category --id catst14457077  # Example: "Pantallas y smart TV"
 ```
 
 ## Validation Scenarios
 
 ### V1: Manual Run — Smoke Test
 
-**Goal**: Verify the system can authenticate with Mercado Libre, fetch items from a tracked category, and save snapshots.
+**Goal**: Verify the system can scrape items from a tracked Liverpool category page via Playwright and save snapshots.
 
 ```bash
 # Trigger a manual run
@@ -57,9 +51,9 @@ python -m hawkeye run now
 **Expected output**:
 ```
 [2026-08-01 03:00:00] INFO  Run #1 started (manual)
-[2026-08-01 03:00:01] INFO  [mercadolibre] Authenticated
-[2026-08-01 03:00:03] INFO  [mercadolibre/MLM1051] Fetched 50 items (page 1)
-[2026-08-01 03:00:05] INFO  [mercadolibre/MLM1051] Fetched 50 items (page 2)
+[2026-08-01 03:00:01] INFO  [liverpool] Categories scraped
+[2026-08-01 03:00:03] INFO  [liverpool/catst14457077] Scraped 50 items (page 1)
+[2026-08-01 03:00:05] INFO  [liverpool/catst14457077] Scraped 50 items (page 2)
 [2026-08-01 03:00:07] INFO  Run #1 completed: 100 snapshots, 95 products, 3 deals detected
 ```
 
@@ -81,13 +75,13 @@ python -m hawkeye dashboard
 
 **Expected behavior**:
 1. Dashboard loads and shows a list of deals (if any) or an empty state message
-2. Each deal shows: product name, current price, reference price, discount %, detection date, and a link to Mercado Libre
+2. Each deal shows: product name, current price, reference price, discount %, detection date, and a link to Liverpool
 3. Products below the threshold do NOT appear in the deals list
 
 **Test with filters**:
 ```bash
 # API filter test (no browser needed)
-curl "http://localhost:8000/api/offers?platform=mercadolibre&min_discount=25&limit=10"
+curl "http://localhost:8000/api/offers?platform=liverpool&min_discount=25&limit=10"
 # Returns JSON array of deals with discount >= 25%
 ```
 
@@ -140,27 +134,27 @@ python -m hawkeye run now
 - Items in other categories with 20% discount → marked as deals (15% global threshold)
 - Dashboard reflects this correctly
 
-### V5: Credential Failure Recovery
+### V5: Scraping Failure Recovery
 
-**Goal**: Verify the system handles invalid credentials gracefully.
+**Goal**: Verify the system handles a scraping failure gracefully (e.g., Liverpool page unreachable or structure changed).
 
 ```bash
-# Temporarily invalidate credentials
-# (edit .env to add a bad client_secret or revoke the token from ML dashboard)
+# Simulate a failure: temporarily point at an unreachable base URL
+# (edit .env to set LIVERPOOL_BASE_URL to an invalid host)
 
 python -m hawkeye run now
 ```
 
 **Expected output**:
 ```
-[2026-08-01 03:00:00] ERROR [mercadolibre] Authentication failed: invalid_client
+[2026-08-01 03:00:00] ERROR [liverpool] Page structure changed or unreachable: <error>
 [2026-08-01 03:00:00] INFO  Run #5 failed
 ```
 
 **Dashboard check**:
 ```bash
 curl "http://localhost:8000/api/runs"
-# Shows the failed run with platform=`mercadolibre` and the error message
+# Shows the failed run with platform=`liverpool` and the error message
 ```
 
 ### V6: Idempotency — No Duplicate Snapshots
@@ -197,8 +191,8 @@ python -m hawkeye run now
 # Run all tests
 pytest tests/ -v
 
-# Run only the ML adapter contract test (constitution requirement)
-pytest tests/contract/test_ml_normalizer.py -v
+# Run only the Liverpool adapter contract test (constitution requirement)
+pytest tests/contract/test_liverpool_normalizer.py -v
 
 # Run discount calculation unit tests
 pytest tests/unit/test_discount_calculator.py -v
@@ -206,8 +200,8 @@ pytest tests/unit/test_discount_calculator.py -v
 
 **Expected test output**:
 ```
-tests/contract/test_ml_normalizer.py::test_normalizes_ml_search_result PASSED
-tests/contract/test_ml_normalizer.py::test_normalizes_item_without_reference_price PASSED
+tests/contract/test_liverpool_normalizer.py::test_normalizes_liverpool_listing_html PASSED
+tests/contract/test_liverpool_normalizer.py::test_flags_sponsored_cards PASSED
 tests/unit/test_discount_calculator.py::test_discount_with_official_reference PASSED
 tests/unit/test_discount_calculator.py::test_discount_with_historical_max PASSED
 tests/unit/test_discount_calculator.py::test_no_discount_on_first_sighting PASSED

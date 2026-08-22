@@ -38,7 +38,7 @@ All configuration (discount thresholds per level, credentials/API keys, categori
 
 ## Relationship with external platforms
 
-Prefer official/public APIs over raw HTML scraping whenever the platform allows it. Mandatory rate limiting, error handling and retries, and logging for every run.
+Official APIs first, scraping when the API is inaccessible: prefer official/public APIs when they provide the required data. For Mercado Libre specifically, item and search data are not accessible through the public API for non-certified applications (verified: 403 PA_UNAUTHORIZED_RESULT_FROM_POLICIES on /sites/{id}/search and /items/{id} regardless of token type) — HTML scraping of public pages is the primary mechanism for that data. Category listing still uses the API since it remains open. Scraping must respect robots.txt, use conservative rate limiting, identify itself with an honest user-agent, and fail loudly (not silently) when the page structure changes. Mandatory rate limiting, error handling and retries, and logging for every run.
 
 ## Simplicity and scope
 

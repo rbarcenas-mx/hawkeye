@@ -33,9 +33,9 @@ All entities live in the domain layer. SQLAlchemy ORM models in `adapters/sql/` 
                  │ max_historical│      │ ref_type         │
                  │ first_seen   │       │ ref_final        │
                  │ last_seen    │       │ discount_pct     │
-                 │ active       │       │ is_deal          │
-                 │ metadata     │       │ raw_json         │
-                 └──────────────┘       └──────────────────┘
+                  │ active       │       │ is_deal          │
+                  │ metadata     │       │ raw_data         │
+                  └──────────────┘       └──────────────────┘
                                                  │
                                                  │ run_id
                                                  ▼
@@ -57,24 +57,24 @@ All entities live in the domain layer. SQLAlchemy ORM models in `adapters/sql/` 
 
 ### Platform
 
-Stores configuration for each e-commerce platform. Only Mercado Libre in the MVP; extensible for Amazon.
+Stores configuration for each e-commerce data source. Only Liverpool in the MVP (accessed via web scraping); extensible for Amazon/Keepa.
 
 | Field | Type | Constraints | Description |
 |-------|------|-------------|-------------|
 | `id` | INTEGER | PK, AUTOINCREMENT | Internal identifier |
-| `name` | TEXT | UNIQUE, NOT NULL | `mercadolibre` (MVP); `amazon` (future) |
+| `name` | TEXT | UNIQUE, NOT NULL | `liverpool` (MVP); `amazon` (future, via Keepa) |
 | `active` | BOOLEAN | NOT NULL, DEFAULT TRUE | Whether tracking is enabled |
 | `config_json` | TEXT | NULLABLE | Platform-specific config (site, currency); credentials excluded |
 
 ### Category
 
-A catalog division within a platform. The user selects categories to track from the list reported by the platform's API.
+A catalog division within a platform. The user selects categories to track from the list reported by the platform (Liverpool category pages `/tienda/{category}/catst{id}`).
 
 | Field | Type | Constraints | Description |
 |-------|------|-------------|-------------|
 | `id` | INTEGER | PK, AUTOINCREMENT | Internal identifier |
 | `platform_id` | INTEGER | FK → Platform.id, NOT NULL | Owning platform |
-| `external_id` | TEXT | NOT NULL | Platform's ID for this category (e.g., `MLM1051`) |
+| `external_id` | TEXT | NOT NULL | Platform's ID for this category (e.g., `catst14457077`) |
 | `name` | TEXT | NOT NULL | Human-readable name |
 | `active` | BOOLEAN | NOT NULL, DEFAULT TRUE | Whether the user tracks this category |
 
@@ -88,12 +88,13 @@ An individual item detected on a platform. Identified stably by `(platform_id, e
 |-------|------|-------------|-------------|
 | `id` | INTEGER | PK, AUTOINCREMENT | Internal identifier |
 | `platform_id` | INTEGER | FK → Platform.id, NOT NULL | Source platform |
-| `external_id` | TEXT | NOT NULL | Platform's item ID (e.g., `MLM1234567890`) |
+| `external_id` | TEXT | NOT NULL | Platform's item ID (e.g., `1199018171`, the Liverpool SKU) |
 | `name` | TEXT | NOT NULL | Product title |
 | `url` | TEXT | NOT NULL | Direct permalink to the product |
 | `thumbnail_url` | TEXT | NULLABLE | Main thumbnail image URL |
-| `current_price` | REAL | NOT NULL | Last known price |
-| `max_historical_price` | REAL | NOT NULL | All-time highest price ever recorded; never decreases (persists after pruning) |
+| `current_price` | REAL | NULLABLE | Last known price; NULL while the item has no published price (out of stock / first sighting with no price) |
+| `max_historical_price` | REAL | NULLABLE | All-time highest price ever recorded; never decreases (persists after pruning); NULL until the item has had at least one priced snapshot |
+| `target_resale_price` | REAL | NULLABLE | User-entered resale target; used only to display a projected margin, never in deal-detection logic |
 | `first_seen` | DATETIME | NOT NULL | Timestamp of first snapshot |
 | `last_seen` | DATETIME | NOT NULL | Timestamp of most recent snapshot |
 | `active` | BOOLEAN | NOT NULL, DEFAULT TRUE | Whether still appearing in tracked categories |
@@ -114,15 +115,17 @@ Immutable record of a product's price at a specific point in time. Append-only �
 | `category_id` | INTEGER | FK → Category.id, NOT NULL | Category this product was found in |
 | `run_id` | INTEGER | FK → Run.id, NOT NULL | Run that captured this snapshot |
 | `timestamp` | DATETIME | NOT NULL | When the price was captured |
-| `price` | REAL | NOT NULL | Current price from the platform |
-| `official_reference_price` | REAL | NULLABLE | `original_price` / `list_price` from API; NULL if unavailable |
-| `reference_type` | TEXT | NOT NULL | `official` or `historical_max` |
-| `reference_price_final` | REAL | NOT NULL | Price used for discount calculation |
+| `price` | REAL | NULLABLE | Current price from the platform; NULL when the item has no published price or is out of stock |
+| `official_reference_price` | REAL | NULLABLE | `originalPrice` (list price) from the page's `priceInfo`; NULL if unavailable |
+| `reference_type` | TEXT | NULLABLE | `official` or `historical_max`; NULL when no reference exists (no price snapshot) |
+| `reference_price_final` | REAL | NULLABLE | Price used for discount calculation; NULL when no reference available |
 | `discount_percentage` | REAL | NULLABLE | Computed discount; NULL if no reference available |
-| `is_deal` | BOOLEAN | NOT NULL, DEFAULT FALSE | TRUE if `discount_percentage` exceeds applicable threshold |
-| `raw_json` | TEXT | NULLABLE | Raw API response for auditability |
+| `is_deal`          | BOOLEAN     | NOT NULL, DEFAULT FALSE | TRUE if `discount_percentage` exceeds applicable threshold |
+| `raw_data`         | TEXT        | NULLABLE | Raw page HTML (or the structured data extracted from it) for auditability |
 
 Indexes: `(product_id, timestamp)`, `(category_id, timestamp)`, `(timestamp)`, `(is_deal)`, `(discount_percentage)`, `(run_id)`
+
+**Uniqueness (idempotency)**: `UNIQUE(product_id, run_id, category_id)`. A product is captured at most once per run per category; retrying a run or re-seeing the same product in the same category cannot duplicate snapshot rows.
 
 **Immutability rule**: Once written, a snapshot row is never modified. Corrections go into a new snapshot on the next run. This ensures the price history is auditable and reproducible.
 
@@ -204,7 +207,7 @@ Stale lock recovery (crash mid-run):
 
 ```
 For each item seen:
-  1. Parse raw API response → NormalizedProduct (Pydantic)
+  1. Parse raw listing/product page HTML → NormalizedProduct (Pydantic)
   2. Find or create Product by (platform_id, external_id)
   3. Determine reference price:
      a. If official_reference_price exists → use it (type=official)
@@ -226,5 +229,5 @@ For each item seen:
 | Stale lock recovery | On invocation: any run with status='in_progress' AND started_at < NOW - INTERVAL '2 hours' is auto-marked failed before starting a new run |
 | Pruning preserves max | DB job: DELETE FROM price_snapshot WHERE timestamp < NOW - INTERVAL '12 months' (operates on Snapshot table; Product.max_historical_price is never touched by pruning) |
 | Credentials never in DB | Architecture: secrets in Credential Manager / .env; config_json excludes credentials |
-| Category validated before save | Application: categories fetched from ML API; user selects from valid list |
+| Category validated before save | Application: categories scraped from Liverpool category pages; user selects from valid list |
 | Rate limit backoff | Adapter: HTTPX retry transport with exponential backoff (1s, 2s, 4s) |

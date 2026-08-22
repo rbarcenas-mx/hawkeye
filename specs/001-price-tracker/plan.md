@@ -6,13 +6,13 @@
 
 ## Summary
 
-Personal price tracking system for a single user. Explores configurable Mercado Libre categories once daily, captures price snapshots for up to 100 items per category, computes discount percentages using official reference prices (falling back to all-time historical maximum), detects deals exceeding hierarchical thresholds (global → platform → category → item), and presents results in a local web dashboard with price history charts. Runs via WSL2 on a Windows notebook, triggered by Task Scheduler. SQLite persistence, hexagonal architecture (PVP MVP: Python + FastAPI + SQLite).
+Personal price tracking system for a single user. Explores configurable Liverpool categories once daily, captures price snapshots for up to 100 organic items per category, computes discount percentages using official reference prices (falling back to all-time historical maximum), detects deals exceeding hierarchical thresholds (global → platform → category → item), and presents results in a local web dashboard with price history charts. Runs via WSL2 on a Windows notebook, triggered by Task Scheduler. SQLite persistence, hexagonal architecture (PVP MVP: Python + FastAPI + SQLite).
 
 ## Technical Context
 
 **Language/Version**: Python 3.11+
 
-**Primary Dependencies**: FastAPI (dashboard API), Uvicorn (ASGI server), SQLAlchemy + Alembic (ORM + migrations), HTTPX (async Mercado Libre API client), Pydantic (boundary data validation), Jinja2 (templates), Chart.js (price history charts)
+**Primary Dependencies**: FastAPI (dashboard API), Uvicorn (ASGI server), SQLAlchemy + Alembic (ORM + migrations), HTTPX (dashboard HTTP), Playwright + BeautifulSoup4 (HTML scraping of Liverpool category/product pages), Pydantic (boundary data validation), Jinja2 (templates), Chart.js (price history charts)
 
 **Storage**: SQLite (single local file on disk; PostgreSQL migration path per constitution if data volume justifies it)
 
@@ -35,20 +35,20 @@ Personal price tracking system for a single user. Explores configurable Mercado 
 | Principle | Status | Notes |
 |-----------|--------|-------|
 | **Python + SQLite** | ✅ PASS | Python 3.11+, SQLite initial DB |
-| **Hexagonal architecture** | ✅ PASS | Domain entities pure; ports defined; adapters for ML, SQL, scheduler |
+| **Hexagonal architecture** | ✅ PASS | Domain entities pure; ports defined; adapters for Liverpool, SQL, scheduler |
 | **Layer separation** | ✅ PASS | Ingestion (adapters) → business logic (domain services) → persistence (repos) → presentation (FastAPI) |
-| **SOLID / DI** | ✅ PASS | Domain depends on ports (PlatformAdapter), not concrete ML API calls |
+| **SOLID / DI** | ✅ PASS | Domain depends on ports (PlatformAdapter), not concrete scraping calls |
 | **Explicit domain** | ✅ PASS | Product, PriceSnapshot, DiscountThreshold in domain, free of HTTP/SQL/HTML |
 | **Clean code** | ✅ PASS | English naming, small functions, Pydantic for boundaries |
 | **Strict typing** | ✅ PASS | Type hints throughout; Pydantic models at adapter boundaries |
-| **Min testing per adapter** | ✅ PASS | 1 contract test for ML adapter (parsing + normalization) in MVP |
+| **Min testing per adapter** | ✅ PASS | 1 contract test for Liverpool adapter (parsing + normalization) in MVP |
 | **Immutable snapshots** | ✅ PASS | PriceSnapshot append-only; never overwritten |
 | **Idempotency** | ✅ PASS | Run overlap prevention via `status=in_progress` in Run table; stale-lock recovery: runs stuck `in_progress` > 2h auto-marked `failed` on next trigger |
 | **Config outside code** | ✅ PASS | Thresholds, creds, categories in DB + .env (not hardcoded) |
-| **Official APIs first** | ✅ PASS | Mercado Libre public API; no HTML scraping |
+| **Official APIs first** | ✅ PASS | No official read API available for Liverpool — scraping is the mandated fallback per constitution; respects robots.txt (Liverpool explicitly allows all agents) |
 | **Rate limiting + retries** | ✅ PASS | HTTPX retry transport; per-platform rate limit tracking |
 | **Simplicity first** | ✅ PASS | SQLite, single process, no queues/multi-instance |
-| **No scope creep** | ✅ PASS | MVP = P1 + P2 + P4 only; P3 (Equivalence) deferred with Amazon |
+| **No scope creep** | ✅ PASS | MVP = P1 + P2 + P4 only; P3 (Equivalence) deferred with Amazon/Keepa |
 
 **Gate result**: ALL PASS — no violations to justify.
 
@@ -81,10 +81,10 @@ src/hawkeye/
 │   └── use_cases.py           # ExploreAndDetectDeals, ConfigurePlatform, GetOffers
 ├── adapters/                  # Infrastructure implementations
 │   ├── __init__.py
-│   ├── mercadolibre/
+│   ├── liverpool/
 │   │   ├── __init__.py
-│   │   ├── client.py          # HTTPX async client + OAuth token management
-│   │   └── normalizer.py      # Raw JSON → domain NormalizedProduct (Pydantic)
+│   │   ├── client.py          # Playwright scraper (category/search/PDP HTML) — no auth needed
+│   │   └── normalizer.py      # Listing/product page HTML → domain NormalizedProduct (Pydantic)
 │   ├── sql/
 │   │   ├── __init__.py
 │   │   ├── models.py          # SQLAlchemy ORM models
@@ -113,7 +113,7 @@ tests/
 ├── integration/
 │   └── test_explore_pipeline.py
 └── contract/
-    └── test_ml_normalizer.py   # Constitution-required ML adapter test
+    └── test_liverpool_normalizer.py   # Constitution-required Liverpool adapter test
 
 requirements.txt
 alembic.ini

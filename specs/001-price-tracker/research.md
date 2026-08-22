@@ -2,61 +2,76 @@
 
 **Phase**: 0 — Outline & Research | **Date**: 2026-08-01
 
-## 1. Mercado Libre API Integration
+## 1. Liverpool Data Access (HTML Scraping)
 
-**Decision**: Use Mercado Libre's public REST API directly with HTTPX (async client). No wrapper library needed — the API is well-documented and the required endpoints are straightforward.
+**Decision**: Liverpool (liverpool.com.mx) is the MVP platform, accessed via HTML scraping with a real browser (Playwright). No authentication, OAuth, or tokens are needed — pages render without login. Plain `httpx` is insufficient because prices are not present in the unrendered HTML (SPA/Next.js).
 
-### Endpoints Required
+### What Was Verified in Practice (2026-08-01/02, Playwright from residential IP)
 
-| Purpose | Endpoint | Notes |
-|---------|----------|-------|
-| OAuth token | `POST /oauth/token` | Client credentials grant; requires `client_id` + `client_secret` from a registered ML app |
-| Categories list | `GET /sites/MLM/categories` | Returns all top-level categories for Mexico site |
-| Category detail | `GET /categories/{CATEGORY_ID}` | Category name, children, and metadata |
-| Items by category | `GET /sites/MLM/search?category={CATEGORY_ID}&limit=50&offset=0` | Paginated; max 50 per page, 2 pages for 100 items |
-| Item detail | `GET /items/{ITEM_ID}` | Price, original_price, title, permalink, thumbnail, currency |
-| Item description | `GET /items/{ITEM_ID}/description` | Optional: richer product info (not required for MVP) |
+| Page | Auth | Result |
+|------|------|--------|
+| `https://www.liverpool.com.mx/robots.txt` | n/a | 200 — `Allow: /` for all UAs incl. GPTBot, ClaudeBot; no restrictions |
+| `/tienda/home` | none | 200 OK; SPA renders products on demand |
+| `/tienda/{category}/catst{id}` (category, e.g. `pantallas/catst14457077`) | none | 200 OK, no captcha/login; ~54 product cards with brand, title, current price + list price |
+| `/tienda?s={query}` (search) | none | 200 OK; prices in rendered DOM |
+| `/tienda/pdp/{slug}/{id}` (product detail) | none | 200 OK; title + embedded structured JSON `priceInfo` |
+| `sitemap/sitemap.xml` (index) | n/a | 200 OK (Akamai CDN) |
+| `sitemap/1pdp.xml` … `sitemap/pdps-1.xml` | n/a | 403/404 behind Akamai Bot Manager — sitemaps of product URLs not reliably served |
 
-### Authentication Flow
+**Implication for rendering**: prices appear only after client-side rendering, so a real browser via **Playwright** is required to fetch category/search/product pages and read the rendered DOM. The product detail page embeds a structured JSON block — `priceInfo: {originalPrice, promoPrice, price}` plus `discountLabel`, SKU, and category data — which is a parsing target as reliable as an API response.
 
-1. User registers an app at `developers.mercadolibre.com` to get `APP_ID` + `client_secret`
-2. System obtains an initial access token via the authorization code flow (redirect URI on localhost) or client credentials
-3. Token is stored securely (Windows Credential Manager / .env)
-4. Automatic refresh when token expires (refresh_token grant)
-5. Tokens are never committed to version control
+**Sponsored vs organic**: category result cards include sponsored ("Patrocinado") items mixed with organic ones. The normalizer MUST identify and flag/exclude them, since sponsored placements are paid advertising, not the organic relevance ranking FR-004 refers to.
 
-**Rationale**: The public API is free for personal use with generous rate limits (~100 req/min for authenticated apps). No API key fees. Standard OAuth 2.0, well-documented.
+### Pages Required
 
-**Alternatives considered**:
-- `mercadolibre` PyPI wrapper — adds dependency indirection; the API surface needed is small (5 endpoints); direct HTTPX is simpler and avoids wrapper breaking on API changes
-- Scraping — rejected by constitution (official APIs preferred)
+| Purpose | Source | Notes |
+|---------|--------|-------|
+| Categories list | `/tienda/home` + `/categorias` navigation, `/tienda/{category}/catst{id}` URLs | Category landing pages render subcategories; category ids are `catst{id}` |
+| Items by category | `/tienda/{category}/catst{id}` (Playwright) | Rendered grid of product cards; paginate to reach 100 organic items |
+| Item detail | `/tienda/pdp/{slug}/{id}` (Playwright) | `priceInfo` JSON: `originalPrice`, `promoPrice`, `price`, `discountLabel` |
 
-### Rate Limiting & Resilience
+### Authentication
 
-- ML API permits ~100 requests/minute for authenticated users (varies per endpoint)
-- With 20 categories × 3 requests each (search × 2 pages + maybe item details) = ~60 requests/min peak; well within limits
-- Implement: exponential backoff (1s → 2s → 4s → 8s) on 429/503 responses, max 3 retries
-- Log every request/response for debugging (no tokens/credentials in logs)
+- **None required.** Liverpool's pages render without login (verified 200 OK on category, search, and PDP pages).
+- No OAuth, no access tokens, no credentials — the secrets/credentials layer becomes unnecessary for the MVP data path.
+
+**Rationale**: Liverpool has no public catalog/price read API, but its public pages are explicitly open to automation (robots.txt allows all agents) and render complete product data without authentication. This is why Mercado Libre and Amazon were not chosen: ML's item/search API is blocked for non-certified apps and its unauthenticated scraping is behind a login wall (`/gz/account-verification`); Amazon's official APIs require unattainable sales volume and direct scraping carries legal/account risk.
+
+**Alternatives considered (why not Mercado Libre / Amazon)**:
+- **Mercado Libre API** — rejected: `GET /sites/MLM/categories` needs OAuth, but `GET /sites/MLM/search` and `GET /items/{id}` return 403 `PA_UNAUTHORIZED_RESULT_FROM_POLICIES` regardless of token type for non-certified apps
+- **Mercado Libre scraping** — rejected: listing (`listado.mercadolibre.com.mx`) and detail (`articulo.mercadolibre.com.mx`) pages redirect unauthenticated traffic to `/gz/account-verification`, a login wall (verified with Playwright, residential IP, warmed cookies); authenticated scraping deferred due to account-risk
+- **Amazon PA-API / Creators API** — rejected: requires an Associates account with qualifying sales (PA-API discontinued 2026-05-15; Creators API needs 10 qualifying sales in 30 days); incompatible with a personal project
+- **Amazon direct scraping** — rejected: sophisticated anti-bot, ToS explicitly prohibits scraping, documented legal action against scrapers
+- **Keepa API** — deferred: legitimate licensed source for Amazon history, pending confirmation of cost/quota fit
+
+### Rate Limiting, Resilience & Politeness (constitution-mandated)
+
+- Respect `robots.txt` (Liverpool explicitly permits all agents)
+- Conservative rate limiting: a few requests per minute with random jitter; no bursts across categories
+- Honest, non-default user-agent identifying the tool (e.g. `hawkeye-price-tracker/0.1 (+personal use)`); no impersonation of browsers
+- **Fail loudly**: if the rendered DOM structure does not match the expected selectors (or the `priceInfo` JSON is missing), raise a typed error instead of returning an empty list — the constitution requires flagging a page-structure change, not silently producing no data
+- Exponential backoff on transient failures; log each request (no credentials in logs)
 
 ### Response Normalization
 
-Each raw ML item response must be normalized to a domain `NormalizedProduct` via Pydantic:
+Each parsed listing/product page must be normalized to a domain `NormalizedProduct` via Pydantic (extracted data, not raw API JSON):
 
 ```python
 class NormalizedProduct(BaseModel):
-    external_id: str          # ML item_id (e.g., "MLM1234567890")
-    platform: str             # "mercadolibre"
+    external_id: str          # Liverpool SKU (e.g., "1199018171")
+    platform: str             # "liverpool"
     title: str
-    url: str                  # permalink
+    url: str                  # /tienda/pdp/{slug}/{id}
     thumbnail_url: str | None
-    current_price: float
-    original_price: float | None  # "original_price" field, may be null
-    currency: str             # "MXN", "USD", etc.
+    current_price: float      # promoPrice (or price when no promo)
+    original_price: float | None  # originalPrice (list price), may be null
+    currency: str             # "MXN"
+    is_sponsored: bool        # "Patrocinado" placements; excluded from tracked top-N
 ```
 
 If `original_price` is null, no official reference exists → discount falls back to historical maximum.
 
-**Rationale**: Pydantic validation catches structural changes in the ML API response, failing fast at the boundary instead of corrupting downstream logic — exactly what the constitution requires.
+**Rationale**: Pydantic validation catches structural changes in the parsed page, failing fast at the boundary instead of corrupting downstream logic — exactly what the constitution requires.
 
 ## 2. Scheduler: One-Shot CLI + Windows Task Scheduler + WSL2
 
@@ -69,7 +84,7 @@ If `original_price` is null, no official reference exists → discount falls bac
    - Run: `wsl.exe -d <distro> -- python -m hawkeye.run_once`
    - Allow machine to return to sleep after completion
    - If machine is fully off, run on next wake (Windows handles this natively)
-2. The Python process boots, connects to SQLite, authenticates with Mercado Libre, iterates over active categories, saves snapshots, prunes records > 12 months, copies the DB backup, and exits
+2. The Python process boots, connects to SQLite, scrapes Liverpool category pages via Playwright, iterates over active categories, saves snapshots, prunes records > 12 months, copies the DB backup, and exits
 3. The 24h gap between runs is sufficient for a personal tracker; no need for 6-hour intervals
 
 **Rationale**: A one-shot process avoids a persistent daemon that chews battery. The scheduler is external (Windows native), not internal (APScheduler). This keeps the Python process ephemeral — it only exists during the daily run window (~1–5 minutes). No background process management, no daemon restart logic, no WSL2 staying alive 24/7.
@@ -107,7 +122,7 @@ If the process crashes mid-run (notebook sleeps, WSL2 killed, OOM), the `in_prog
 | Single writer | Guaranteed by overlap prevention (FR-016) | No distributed locking needed; simplifies model |
 | Connection pooling | Disabled (single connection per process) | SQLite is embedded; pool adds unnecessary overhead |
 | Foreign keys | Enabled (`PRAGMA foreign_keys = ON`) | Data integrity between Product ↔ Snapshot, etc. |
-| Migrations | Alembic auto-generation | Schema evolves with future platforms (Amazon deferred) |
+| Migrations | Alembic auto-generation | Schema evolves with future platforms (Amazon/Keepa deferred) |
 | File location | `~/.hawkeye/hawkeye.db` (outside repo) | Constitution: config/data outside code |
 | Backup strategy | Automatic: `shutil.copy2` after each successful run, rotating last 30 daily backups in `~/.hawkeye/backups/` | Simple, zero-dependency; protects against disk failure, accidental deletion, and DB corruption |
 
@@ -189,10 +204,10 @@ If the process crashes mid-run (notebook sleeps, WSL2 killed, OOM), the `in_prog
 
 | Tier | Location | Content |
 |------|----------|---------|
-| Secrets | Windows Credential Manager (via `keyring` lib from WSL2) or `.env` file | ML `client_id`, `client_secret`, OAuth tokens |
+| Secrets | (Not needed for the MVP data path — Liverpool requires no credentials.) Reserved for future sources: Windows Credential Manager (via `keyring` lib from WSL2) or `.env` file |
 | App config | SQLite `configuration` table + `discount_threshold` table | Categories to track, thresholds, frequency, notification prefs |
 
-**Rationale**: Constitution requires "all configuration outside the code." Secrets follow the spec's clarification (Credential Manager → .env fallback). App config lives in the DB, which is already the system of record for entities — avoids another config format (YAML/TOML).
+**Rationale**: Constitution requires "all configuration outside the code." App config lives in the DB, which is already the system of record for entities — avoids another config format (YAML/TOML). The MVP platform (Liverpool) needs no secrets; the secrets layer remains reserved for future platforms (Keepa token, etc.).
 
 **Alternatives considered**:
 - Everything in .env — secrets + app config mixed; hard to manage 20+ category entries in a flat file
@@ -207,4 +222,4 @@ The hexagonal architecture is designed for adding platforms without touching cor
 2. Register in adapter registry (a simple dict or entry point)
 3. No changes to `domain/`, `application/`, or `api/` needed
 
-Amazon PA-API (deferred) follows this pattern: `adapters/amazon/client.py` + `adapters/amazon/normalizer.py`. The Equivalence entity (also deferred) connects products across the registered adapters.
+Amazon (via Keepa API, deferred) follows this pattern: `adapters/amazon/client.py` + `adapters/amazon/normalizer.py`. The Equivalence entity (also deferred) connects products across the registered adapters.
