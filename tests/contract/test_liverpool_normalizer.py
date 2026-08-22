@@ -1,0 +1,64 @@
+from pathlib import Path
+
+import pytest
+
+from hawkeye.adapters.liverpool.normalizer import (
+    LiverpoolStructureError,
+    parse_listing_html,
+    parse_pdp_html,
+)
+
+CATEGORY_FIXTURE = Path(__file__).parent / "fixtures" / "liverpool_category_page.html"
+PDP_FIXTURE = Path(__file__).parent / "fixtures" / "liverpool_pdp_page.html"
+
+
+def test_normalizes_liverpool_listing_html() -> None:
+    html = CATEGORY_FIXTURE.read_text()
+    products = parse_listing_html(html)
+
+    assert len(products) >= 1
+    product = products[0]
+    assert product.platform == "liverpool"
+    assert product.external_id.isdigit()  # Liverpool SKU
+    assert product.title != ""
+    assert product.url.startswith("https://www.liverpool.com.mx/tienda/pdp/")
+    assert product.current_price > 0
+    assert product.currency == "MXN"
+    assert any(p.is_sponsored for p in products)  # "Patrocinado" cards are flagged
+
+
+def test_sponsored_card_is_flagged() -> None:
+    products = parse_listing_html(CATEGORY_FIXTURE.read_text())
+
+    sponsored = [p for p in products if p.is_sponsored]
+    assert len(sponsored) == 1
+    assert sponsored[0].external_id == "1199018171"
+
+
+def test_product_without_list_price_is_optional() -> None:
+    products = parse_listing_html(CATEGORY_FIXTURE.read_text())
+
+    no_ref = [p for p in products if p.official_reference_price is None]
+    assert len(no_ref) == 1
+    assert no_ref[0].external_id == "1199030011"
+    assert no_ref[0].current_price == 4999.0
+
+
+def test_normalizes_liverpool_pdp_json() -> None:
+    product = parse_pdp_html(PDP_FIXTURE.read_text())
+
+    assert product.external_id == "1199018171"
+    assert product.title == "Television Samsung 55 4K UHD Smart TV"
+    assert product.current_price == 9499.0
+    assert product.official_reference_price == 12999.0
+    assert product.currency == "MXN"
+
+
+def test_fails_loudly_on_missing_cards() -> None:
+    with pytest.raises(LiverpoolStructureError):
+        parse_listing_html("<html><body><p>no cards here</p></body></html>")
+
+
+def test_fails_loudly_on_missing_price_info() -> None:
+    with pytest.raises(LiverpoolStructureError):
+        parse_pdp_html("<html><body><h1>Title only</h1></body></html>")

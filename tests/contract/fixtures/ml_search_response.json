@@ -1,0 +1,42 @@
+{
+  "results": [
+    {
+      "id": "MLM1000000001",
+      "title": "iPhone 14 128 GB Azul",
+      "permalink": "https://articulo.mercadolibre.com.mx/MLM-1000000001-iphone-14-_JM",
+      "thumbnail": "http://http2.mlstatic.com/D_NQ_NP_2X_1000000001-O.webp",
+      "price": 14999.0,
+      "original_price": 18999.0,
+      "currency_id": "MXN",
+      "available_quantity": 1,
+      "condition": "new"
+    },
+    {
+      "id": "MLM1000000002",
+      "title": "Laptop HP 15.6\"",
+      "permalink": "https://articulo.mercadolibre.com.mx/MLM-1000000002-laptop-hp-_JM",
+      "thumbnail": "http://http2.mlstatic.com/D_NQ_NP_2X_1000000002-O.webp",
+      "price": 8500.0,
+      "original_price": null,
+      "currency_id": "MXN",
+      "available_quantity": 1,
+      "condition": "new"
+    },
+    {
+      "id": "MLM1000000003",
+      "title": "Audífonos Sony",
+      "permalink": "https://articulo.mercadolibre.com.mx/MLM-1000000003-audifonos-sony-_JM",
+      "thumbnail": "http://http2.mlstatic.com/D_NQ_NP_2X_1000000003-O.webp",
+      "price": 1199.0,
+      "original_price": 1599.0,
+      "currency_id": "MXN",
+      "available_quantity": 3,
+      "condition": "new"
+    }
+  ],
+  "paging": {
+    "total": 3,
+    "offset": 0,
+    "limit": 50
+  }
+}
