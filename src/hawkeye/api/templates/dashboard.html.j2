@@ -38,6 +38,13 @@
     function safeUrl(u) {
       return /^https?:\/\//.test(u || '') ? u : '#';
     }
+    function dealClass(pct) {
+      if (pct == null) return 'ok';
+      if (pct >= 49.95) return 'hot';
+      if (pct >= 34.95) return 'err';
+      if (pct >= 19.95) return 'warn';
+      return 'ok';
+    }
     function renderDeals(deals, total) {
       const table = document.getElementById('deals-table');
       if (!deals.length) {
@@ -51,7 +58,7 @@
           <td>${esc(d.category_name)}</td>
           <td>$${(d.current_price ?? 0).toFixed(2)} <small>MXN</small></td>
           <td>$${(d.reference_price_final ?? 0).toFixed(2)}</td>
-          <td><span class="badge ok">${(d.discount_percentage ?? 0).toFixed(1)}%</span></td>
+          <td><span class="badge ${dealClass(d.discount_percentage)}">${(d.discount_percentage ?? 0).toFixed(1)}%</span></td>
           <td>${d.timestamp ? new Date(d.timestamp).toLocaleString('es-MX') : ''}</td>
         </tr>`).join('');
       table.innerHTML = `<table><thead><tr><th>Producto</th><th>Plataforma</th><th>Categoría</th><th>Precio</th><th>Ref.</th><th>Descuento</th><th>Detectado</th></tr></thead><tbody>${rows}</tbody></table>`;
