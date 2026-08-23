@@ -85,8 +85,12 @@ class LiverpoolAdapter(PlatformAdapter):
             raise NotImplementedError("Liverpool pagination is not implemented; offset must be 0")
         page = await self._ensure_page()
         # category_id is the full path captured in get_categories: /tienda/{slug}/catst{id}
-        url = f"{BASE_URL}{category_id}"
+        # ponytail: ?showPLP forces the product grid on categories that default to a
+        # brand landing page (verified on relojes/bolsas); harmless elsewhere.
+        url = f"{BASE_URL}{category_id}?showPLP"
         await self._goto(page, url)
+        # Some category grids lazy-load below the fold; scroll to trigger them.
+        await page.mouse.wheel(0, 6000)
         await page.wait_for_selector("a[data-testid$='-card-card-link']", timeout=30000)
 
         html = await page.content()
