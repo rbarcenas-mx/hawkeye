@@ -243,6 +243,7 @@ The resale purpose (buy low, resell) means the store's own `originalPrice` canno
 - Merchants observed: Amazon, Walmart, Mercado Libre, Costco, Sam's Club, Home Depot, Coppel, AliExpress, and more.
 - **Limitation:** the feed provides only the deal price — no original price and no discount %. It also carries no store-internal SKU and no link to the merchant product page. Cross-referencing a deal to a specific HawkEye product would require scraping the deal page on promodescuentos.com.
 - **Useful signal:** the deal `<title>` usually embeds the product model/identifier — e.g. "OMRON ... 7156T", "HP AI 14-hc0250la" — which can serve as a search key to match the product across other stores (Liverpool, Amazon, etc.). This is not guaranteed for every deal (some titles are generic, e.g. "Guitarra electrica Schecter a gran precio"), but when present it is a practical join key.
+- **Adoption rule (decided 2026-08-22):** only persist a PromoDescuentos deal if a SKU/model can be extracted from the title; drop deals without one, since there is no way to cross-check them against other stores. This keeps the curated-deal history meaningful — every stored snapshot is joinable to a real product. (Design note: a naive model-keyword extractor over the title is enough for the MVP; see the phased plan below.)
 
 ### Recommendation (phased)
 
