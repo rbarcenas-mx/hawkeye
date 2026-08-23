@@ -15,11 +15,13 @@
     <button class="btn" type="submit">Filtrar</button>
   </form>
 
-  <div id="deals-table">
-    {% include "_deals_table.html.j2" %}
-  </div>
+  <div id="deals-table"></div>
 
   <script>
+    let currentDeals = {{ deals | tojson }};
+    let sortKey = null;
+    let sortAsc = true;
+
     document.getElementById('filters').addEventListener('submit', async (e) => {
       e.preventDefault();
       const raw = Object.fromEntries(new FormData(e.target).entries());
@@ -29,7 +31,8 @@
       }
       const res = await fetch('/api/offers?' + params.toString());
       const data = await res.json();
-      renderDeals(data.results, data.total);
+      currentDeals = data.results;
+      renderDeals();
     });
 
     function esc(v) {
@@ -45,13 +48,27 @@
       if (pct >= 19.95) return 'warn';
       return 'ok';
     }
-    function renderDeals(deals, total) {
+    function sortDeals(key) {
+      if (sortKey === key) sortAsc = !sortAsc;
+      else { sortKey = key; sortAsc = true; }
+      const sorted = [...currentDeals].sort((a, b) => {
+        const va = a[key] ?? 0, vb = b[key] ?? 0;
+        return sortAsc ? va - vb : vb - va;
+      });
+      currentDeals = sorted;
+      renderDeals();
+    }
+    function th(label, key) {
+      const arrow = sortKey === key ? (sortAsc ? ' ▲' : ' ▼') : '';
+      return `<th class="sortable" onclick="sortDeals('${key}')">${label}${arrow}</th>`;
+    }
+    function renderDeals() {
       const table = document.getElementById('deals-table');
-      if (!deals.length) {
+      if (!currentDeals.length) {
         table.innerHTML = '<div class="empty">Sin ofertas para esos filtros.</div>';
         return;
       }
-      const rows = deals.map(d => `
+      const rows = currentDeals.map(d => `
         <tr>
           <td><a href="${safeUrl(d.product_url)}" target="_blank" rel="noopener">${esc(d.product_name)}</a> · <a href="/products/${d.product_id}">ver historial</a></td>
           <td>${esc(d.platform_name)}</td>
@@ -61,7 +78,8 @@
           <td><span class="badge ${dealClass(d.discount_percentage)}">${(d.discount_percentage ?? 0).toFixed(1)}%</span></td>
           <td>${d.timestamp ? new Date(d.timestamp).toLocaleString('es-MX') : ''}</td>
         </tr>`).join('');
-      table.innerHTML = `<table><thead><tr><th>Producto</th><th>Plataforma</th><th>Categoría</th><th>Precio</th><th>Ref.</th><th>Descuento</th><th>Detectado</th></tr></thead><tbody>${rows}</tbody></table>`;
+      table.innerHTML = `<table><thead><tr>${th('Producto','product_name')}${th('Plataforma','platform_name')}${th('Categoría','category_name')}${th('Precio','current_price')}${th('Ref.','reference_price_final')}${th('Descuento','discount_percentage')}${th('Detectado','timestamp')}</tr></thead><tbody>${rows}</tbody></table>`;
     }
+    renderDeals();
   </script>
 {% endblock %}
