@@ -109,6 +109,8 @@ class PlatformAdapter(ABC):
 - `get_items(category_id)` → scrape the category page (`https://www.liverpool.com.mx/tienda/{category}/catst{id}`) with Playwright (renders prices that are absent from unrendered HTML); paginate to reach 100 organic items; exclude or flag "Patrocinado" (sponsored) cards
 - `get_item_detail(external_id)` → scrape the product page (`https://www.liverpool.com.mx/tienda/pdp/{slug}/{id}`) with Playwright and parse the embedded `priceInfo` JSON (`originalPrice`, `promoPrice`, `price`, `discountLabel`) → `NormalizedProduct`
 
+**Category coverage ceiling (verified 2026-08-22):** Liverpool exposes exactly 21 categories through its home navigation; there is no public sitemap or category-index page (both `/tienda/categorias` and `/sitemap.xml` return 404). Of those 21, four are promo/brand landings without a product grid (`apple`, `hot-sale`, `buen-fin`, `sostenibilidad`), leaving **17 scannable categories** as the real ceiling for this platform. Some category pages default to a brand landing and need `?showPLP` to render the grid. To scan more than 17 category streams, add another platform/source.
+
 ### AmazonAdapter (Deferred)
 
 - To be implemented when Keepa API access is confirmed (licensed price-history dataset)
