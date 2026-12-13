@@ -173,6 +173,8 @@ class SQLSnapshotRepository(SnapshotRepository):
             query = query.filter(PriceSnapshotORM.timestamp <= filter.date_to)
         if filter.min_discount is not None:
             query = query.filter(PriceSnapshotORM.discount_percentage >= filter.min_discount)
+        if filter.q:
+            query = query.filter(ProductORM.name.ilike(f"%{filter.q}%"))
 
         total = query.count()
         rows = (

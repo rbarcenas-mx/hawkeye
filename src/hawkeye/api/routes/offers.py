@@ -20,6 +20,7 @@ def get_uow() -> Generator[UnitOfWork, None, None]:
 def list_offers(
     platform_id: int | None = None,
     category_id: int | None = None,
+    q: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     min_discount: float | None = None,
@@ -30,6 +31,7 @@ def list_offers(
     filter = DealFilter(
         platform_id=platform_id,
         category_id=category_id,
+        q=q,
         date_from=date_from,
         date_to=date_to,
         min_discount=min_discount,

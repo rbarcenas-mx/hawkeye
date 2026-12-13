@@ -65,6 +65,7 @@ class RunSummary(BaseModel):
 class DealFilter(BaseModel):
     platform_id: int | None = None
     category_id: int | None = None
+    q: str | None = None
     date_from: datetime | None = None
     date_to: datetime | None = None
     min_discount: float | None = None
