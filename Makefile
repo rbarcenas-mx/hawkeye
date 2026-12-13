@@ -14,4 +14,4 @@ run:
 	.venv/bin/python -m hawkeye.run_once
 
 dashboard:
-	.venv/bin/python -m hawkeye.dashboard
+	.venv/bin/python -m uvicorn hawkeye.api.app:create_app --factory --host 127.0.0.1 --port 8000
