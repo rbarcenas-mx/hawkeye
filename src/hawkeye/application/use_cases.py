@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from hawkeye.adapters.liverpool.client import LiverpoolAdapter
+from hawkeye.adapters.marti.client import MartiAdapter
 from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.schemas import DealFilter
 from hawkeye.domain.models import (
@@ -18,23 +19,28 @@ from hawkeye.domain.services import DiscountCalculator, OfferDetector
 
 logger = logging.getLogger(__name__)
 
+ADAPTER_REGISTRY: dict[str, type] = {
+    "liverpool": LiverpoolAdapter,
+    "marti": MartiAdapter,
+}
+
 
 class ConfigurePlatform:
     """Register a platform and persist the user-selected active categories.
 
-    Liverpool needs no credentials; category selection is the only configuration.
+    Liverpool and Marti need no credentials; category selection is the only configuration.
     """
 
     def __init__(
         self,
         uow: UnitOfWork,
-        adapter_factory: Any = LiverpoolAdapter,
+        adapter_registry: dict[str, type] = ADAPTER_REGISTRY,
     ) -> None:
         self._uow = uow
-        self._adapter_factory = adapter_factory
+        self._adapter_registry = adapter_registry
 
-    async def configure(self, category_ids: list[str]) -> dict[str, Any]:
-        adapter = self._adapter_factory()
+    async def configure(self, platform: str, category_ids: list[str]) -> dict[str, Any]:
+        adapter = self._adapter_registry[platform]()
         try:
             available = await adapter.get_categories()
         finally:
@@ -71,11 +77,11 @@ class ExploreAndDetectDeals:
     def __init__(
         self,
         uow: UnitOfWork,
-        adapter_factory: Any = LiverpoolAdapter,
-        max_items_per_category: int = 100,
+        adapter_registry: dict[str, type] = ADAPTER_REGISTRY,
+        max_items_per_category: int = 200,
     ) -> None:
         self._uow = uow
-        self._adapter_factory = adapter_factory
+        self._adapter_registry = adapter_registry
         self._max_items_per_category = max_items_per_category
 
     async def run(self, trigger: str = "manual") -> dict[str, Any]:
@@ -108,7 +114,7 @@ class ExploreAndDetectDeals:
             started = datetime.now(timezone.utc)
 
             for platform in self._uow.platforms.find_active():
-                adapter = self._adapter_factory()
+                adapter = self._adapter_registry[platform.name]()
                 try:
                     await adapter.authenticate()
                     assert platform.id is not None

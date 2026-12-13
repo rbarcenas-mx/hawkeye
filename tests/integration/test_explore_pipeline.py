@@ -93,7 +93,9 @@ def seeded(session):
 
 def test_full_explore_pipeline(session, seeded) -> None:
     uow = UnitOfWork(session=session)
-    result = asyncio.run(ExploreAndDetectDeals(uow, adapter_factory=FakeLiverpoolAdapter).run(trigger="test"))
+    result = asyncio.run(
+        ExploreAndDetectDeals(uow, adapter_registry={"liverpool": FakeLiverpoolAdapter}).run(trigger="test")
+    )
 
     with UnitOfWork(session=session) as check:
         run = check.runs.find_all(1)[0]

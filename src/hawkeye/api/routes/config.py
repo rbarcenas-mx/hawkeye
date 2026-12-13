@@ -17,6 +17,7 @@ page_router = APIRouter(tags=["pages"])
 
 
 class PlatformPayload(BaseModel):
+    platform: str = "liverpool"
     category_ids: list[str] = []
 
 
@@ -83,7 +84,7 @@ async def add_platform(
     payload: PlatformPayload,
     uow: UnitOfWork = Depends(get_uow),
 ) -> dict[str, Any]:
-    return await ConfigurePlatform(uow).configure(payload.category_ids)
+    return await ConfigurePlatform(uow).configure(payload.platform, payload.category_ids)
 
 
 @router.post("/categories")

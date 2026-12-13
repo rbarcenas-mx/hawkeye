@@ -2,17 +2,37 @@
 {% block title %}HawkEye · Configuración inicial{% endblock %}
 {% block content %}
   <h1>Primera configuración</h1>
-  <p>Liverpool se rastrea vía scraping de sus páginas públicas — no se necesitan credenciales.</p>
+  <p>Liverpool se rastrea vía scraping de sus páginas públicas; Marti se consulta por su API pública de catálogo — ninguna necesita credenciales.</p>
   <form method="post" action="/api/config/platforms" data-json>
-    <p><label>Selecciona categorías a rastrear (IDs de Liverpool, ej. catst14457077): <input type="text" name="category_ids" value="catst14457077"></label></p>
+    <p>
+      <label>Plataforma:
+        <select name="platform">
+          <option value="liverpool">Liverpool</option>
+          <option value="marti">Marti</option>
+        </select>
+      </label>
+    </p>
+    <p><label id="ids-label">Categorías a rastrear (IDs de Liverpool, ej. catst14457077): <input type="text" name="category_ids" value="catst14457077"></label></p>
     <button class="btn" type="submit">Guardar categorías</button>
   </form>
   <script>
+    const hints = {
+      liverpool: 'IDs de Liverpool, ej. catst14457077',
+      marti: 'Rutas de categoría de Marti, ej. calzado/deportivo o ropa/tanks',
+    };
+    const select = document.querySelector('select[name=platform]');
+    const label = document.querySelector('#ids-label');
+    select.addEventListener('change', () => {
+      label.innerHTML = 'Categorías a rastrear (' + hints[select.value] + '): <input type="text" name="category_ids" value="">';
+    });
     document.querySelectorAll('form[data-json]').forEach(form => {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const raw = Object.fromEntries(new FormData(form).entries());
-        const data = {category_ids: (raw.category_ids || '').split(',').map(s => s.trim()).filter(Boolean)};
+        const data = {
+          platform: raw.platform,
+          category_ids: (raw.category_ids || '').split(',').map(s => s.trim()).filter(Boolean),
+        };
         const res = await fetch(form.action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
         if (res.ok) { location.href = '/config'; } else { alert('Error: ' + await res.text()); }
       });
