@@ -84,22 +84,38 @@ class LiverpoolAdapter(PlatformAdapter):
         if offset > 0:
             raise NotImplementedError("Liverpool pagination is not implemented; offset must be 0")
         page = await self._ensure_page()
-        # category_id is the full path captured in get_categories: /tienda/{slug}/catst{id}
-        # ponytail: ?showPLP forces the product grid on categories that default to a
-        # brand landing page (verified on relojes/bolsas); harmless elsewhere.
-        url = f"{BASE_URL}{category_id}?showPLP"
-        await self._goto(page, url)
-        # Some category grids lazy-load below the fold; scroll to trigger them.
-        await page.mouse.wheel(0, 6000)
-        await page.wait_for_selector("a[data-testid$='-card-card-link']", timeout=30000)
+        # category_id is the full path captured in get_categories: /tienda/{slug}/catst{id}.
+        # ?showPLP forces the product grid on categories that default to a brand landing
+        # page (verified on relojes/bolsas); harmless elsewhere. Liverpool paginates with
+        # /page-{n} (verified: relojes/catst14457077 shows pages 1-6).
+        items: list[NormalizedProduct] = []
+        seen: set[str] = set()
+        for n in range(1, limit // 50 + 2):
+            url = f"{BASE_URL}{category_id}"
+            if n > 1:
+                url += f"/page-{n}"
+            url += "?showPLP="
+            await self._goto(page, url)
+            # Some category grids lazy-load below the fold; scroll to trigger them.
+            await page.mouse.wheel(0, 6000)
+            await page.wait_for_selector("a[data-testid$='-card-card-link']", timeout=30000)
 
-        html = await page.content()
-        organic = [p for p in parse_listing_html(html) if not p.is_sponsored]
-        await self._polite_sleep()
+            html = await page.content()
+            try:
+                batch = [p for p in parse_listing_html(html) if not p.is_sponsored]
+            except LiverpoolStructureError:
+                if items:
+                    break
+                raise
+            fresh = [p for p in batch if p.external_id not in seen]
+            for p in fresh:
+                seen.add(p.external_id)
+            items.extend(fresh)
+            await self._polite_sleep()
 
-        # ponytail: single-page fetch; ML-style "next" links vary and can't be verified from
-        # this sandbox. Add real pagination once the fixture is captured from residential IP.
-        return organic[:limit]
+            if not fresh or len(items) >= limit:
+                break
+        return items[:limit]
 
     async def get_item_detail(self, external_id: str) -> NormalizedProduct | None:
         page = await self._ensure_page()
