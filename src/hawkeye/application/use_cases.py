@@ -206,7 +206,7 @@ class ExploreAndDetectDeals:
             platform_id=None,
             category_id=None,
             product_id=None,
-            discount_percentage=20.0,
+            discount_percentage=30.0,
             created_at=datetime.now(timezone.utc),
             active=True,
         )

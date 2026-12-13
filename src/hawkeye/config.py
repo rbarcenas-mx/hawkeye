@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     ml_redirect_uri: str = "http://localhost:8000/auth/callback"
 
     # Application
-    default_threshold: float = 20.0
+    default_threshold: float = 30.0
     default_frequency_days: int = 1
     log_level: str = "INFO"
 
