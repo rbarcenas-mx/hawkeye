@@ -85,11 +85,13 @@ class Product:
         active: bool,
         metadata: dict[str, Any] | None = None,
         target_resale_price: float | None = None,
+        brand: str | None = None,
     ) -> None:
         self.id = id
         self.platform_id = platform_id
         self.external_id = external_id
         self.name = name
+        self.brand = brand
         self.url = url
         self.thumbnail_url = thumbnail_url
         self.current_price = current_price

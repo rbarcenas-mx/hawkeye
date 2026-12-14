@@ -57,7 +57,7 @@ def main() -> None:
     logging.basicConfig(level=settings.log_level, format="%(levelname)s %(name)s: %(message)s")
 
     with UnitOfWork() as uow:
-        result = asyncio.run(ExploreAndDetectDeals(uow).run(trigger="scheduler"))
+        result = asyncio.run(ExploreAndDetectDeals(uow, search_profile=get_settings().search_profile()).run(trigger="scheduler"))
         run = uow.runs.find_all(1)
         status = run[0].status.value if run else "unknown"
     print(

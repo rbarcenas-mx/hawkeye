@@ -1,6 +1,8 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings
 
+from hawkeye.domain.services import SearchProfile
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment or .env file.
@@ -26,11 +28,19 @@ class Settings(BaseSettings):
     default_frequency_days: int = 1
     log_level: str = "INFO"
 
+    # Targeted search (Liverpool): every brand x garment pair is one search query
+    search_brands: list[str] = ["original penguin", "abercrombie", "calvin klein"]
+    search_garments: list[str] = ["pantalon chino", "pantalon tech", "playera punto", "sueter punto"]
+    candidate_threshold: float = 40.0
+
     # Dashboard
     host: str = "127.0.0.1"
     port: int = 8000
 
     model_config = {"env_file": str(Path.home() / ".hawkeye" / ".env"), "extra": "ignore"}
+
+    def search_profile(self) -> SearchProfile:
+        return SearchProfile(self.search_brands, self.search_garments, self.candidate_threshold)
 
     def model_post_init(self, __context: object) -> None:
         # Ensure directories exist at runtime

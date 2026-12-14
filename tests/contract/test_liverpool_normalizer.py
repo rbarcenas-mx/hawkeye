@@ -62,3 +62,12 @@ def test_fails_loudly_on_missing_cards() -> None:
 def test_fails_loudly_on_missing_price_info() -> None:
     with pytest.raises(LiverpoolStructureError):
         parse_pdp_html("<html><body><h1>Title only</h1></body></html>")
+
+
+def test_extracts_brand_from_card() -> None:
+    card = (
+        '<a data-testid="123-card-card-link" href="/tienda/pdp/x/123">'
+        "<span>Patrocinado</span><img alt='Beige'><p>CALVIN KLEIN JEANS</p>"
+        '<span class="font-bold">$500</span></a>'
+    )
+    assert parse_listing_html(card)[0].brand == "CALVIN KLEIN JEANS"

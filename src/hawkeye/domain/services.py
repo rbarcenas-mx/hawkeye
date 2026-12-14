@@ -1,3 +1,7 @@
+import unicodedata
+from dataclasses import dataclass
+from urllib.parse import unquote
+
 from hawkeye.domain.models import DiscountThreshold, Product, ReferenceType
 
 
@@ -61,3 +65,34 @@ class OfferDetector:
     @staticmethod
     def is_deal(discount_percentage: float | None, threshold: float) -> bool:
         return is_deal(discount_percentage, threshold)
+
+
+SEARCH_PREFIX = "search:"
+
+
+def _plain(text: str) -> str:
+    """Lowercase and strip accents so "Suéter" matches "sueter"."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+@dataclass(frozen=True)
+class SearchProfile:
+    """What the user is hunting for: target brands, garments and the candidate cut-off."""
+
+    brands: list[str]
+    garments: list[str]
+    candidate_threshold: float
+
+    def queries(self) -> list[str]:
+        return [f"{garment} {brand}" for brand in self.brands for garment in self.garments]
+
+    def matches_brand(self, brand: str | None) -> bool:
+        return brand is not None and _plain(brand).startswith(tuple(_plain(b) for b in self.brands))
+
+    def matches_garment(self, url: str) -> bool:
+        """Men's target garment, judged by the URL slug: card titles are sometimes just a color."""
+        parts = unquote(url).split("/pdp/")[-1].split("/")[0]
+        words = _plain(parts).split("-")
+        kinds = {_plain(g).split()[0] for g in self.garments}
+        return words[0] in kinds and "hombre" in words and "pijama" not in words

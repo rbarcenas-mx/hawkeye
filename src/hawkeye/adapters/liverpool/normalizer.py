@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from hawkeye.application.schemas import NormalizedProduct
 
@@ -29,6 +29,14 @@ def _parse_price(value: str | None) -> float | None:
         return float(cleaned)
     except ValueError:
         return None
+
+
+def _card_brand(card: Tag) -> str | None:
+    """The brand is the first text of a card, after the optional sponsor tag."""
+    for text in card.stripped_strings:
+        if text.lower() != "patrocinado":
+            return text
+    return None
 
 
 def parse_listing_html(html: str, platform: str = "liverpool") -> list[NormalizedProduct]:
@@ -78,6 +86,7 @@ def parse_listing_html(html: str, platform: str = "liverpool") -> list[Normalize
                 official_reference_price=original_price,
                 currency="MXN",
                 is_sponsored=is_sponsored,
+                brand=_card_brand(card),
             )
         )
 

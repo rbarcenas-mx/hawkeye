@@ -57,6 +57,7 @@ class ProductORM(Base):
     platform_id: Mapped[int] = mapped_column(ForeignKey("platform.id"), nullable=False)
     external_id: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    brand: Mapped[str | None] = mapped_column(String, nullable=True)
     url: Mapped[str] = mapped_column(Text, nullable=False)
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     current_price: Mapped[float] = mapped_column(Float, nullable=False)

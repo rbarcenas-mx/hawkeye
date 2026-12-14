@@ -28,6 +28,7 @@ class NormalizedProduct(BaseModel):
     official_reference_price: float | None = Field(default=None, gt=0)
     currency: str
     is_sponsored: bool = False
+    brand: str | None = None
 
     @field_validator("current_price", "official_reference_price", mode="before")
     @classmethod

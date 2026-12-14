@@ -3,6 +3,7 @@ import logging
 import random
 import re
 from typing import Any
+from urllib.parse import quote_plus
 
 from playwright.async_api import async_playwright
 
@@ -13,6 +14,7 @@ from hawkeye.adapters.liverpool.normalizer import (
 )
 from hawkeye.application.ports import PlatformAdapter
 from hawkeye.application.schemas import CategoryInfo, NormalizedProduct
+from hawkeye.domain.services import SEARCH_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,8 @@ class LiverpoolAdapter(PlatformAdapter):
         if offset > 0:
             raise NotImplementedError("Liverpool pagination is not implemented; offset must be 0")
         page = await self._ensure_page()
+        if category_id.startswith(SEARCH_PREFIX):
+            return await self._search(page, category_id.removeprefix(SEARCH_PREFIX), limit)
         # category_id is the full path captured in get_categories: /tienda/{slug}/catst{id}.
         # ?showPLP forces the product grid on categories that default to a brand landing
         # page (verified on relojes/bolsas); harmless elsewhere. Liverpool paginates with
@@ -116,6 +120,15 @@ class LiverpoolAdapter(PlatformAdapter):
             if not fresh or len(items) >= limit:
                 break
         return items[:limit]
+
+    async def _search(self, page: Any, query: str, limit: int) -> list[NormalizedProduct]:
+        # Only the first results page: search pagination has not been verified.
+        await self._goto(page, f"{BASE_URL}/tienda?s={quote_plus(query)}")
+        await page.mouse.wheel(0, 6000)
+        await page.wait_for_selector("a[data-testid$='-card-card-link']", timeout=30000)
+        products = parse_listing_html(await page.content())
+        await self._polite_sleep()
+        return [p for p in products if not p.is_sponsored][:limit]
 
     async def get_item_detail(self, external_id: str) -> NormalizedProduct | None:
         page = await self._ensure_page()

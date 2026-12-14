@@ -15,7 +15,7 @@ from hawkeye.domain.models import (
     Run,
     ThresholdScope,
 )
-from hawkeye.domain.services import DiscountCalculator, OfferDetector
+from hawkeye.domain.services import SEARCH_PREFIX, DiscountCalculator, OfferDetector, SearchProfile
 
 logger = logging.getLogger(__name__)
 
@@ -79,10 +79,12 @@ class ExploreAndDetectDeals:
         uow: UnitOfWork,
         adapter_registry: dict[str, type] = ADAPTER_REGISTRY,
         max_items_per_category: int = 200,
+        search_profile: SearchProfile | None = None,
     ) -> None:
         self._uow = uow
         self._adapter_registry = adapter_registry
         self._max_items_per_category = max_items_per_category
+        self._search_profile = search_profile
 
     async def run(self, trigger: str = "manual") -> dict[str, Any]:
         with self._uow:
@@ -118,8 +120,18 @@ class ExploreAndDetectDeals:
                 try:
                     await adapter.authenticate()
                     assert platform.id is not None
+                    if platform.name == "liverpool" and self._search_profile is not None:
+                        self._sync_search_categories(platform.id, self._search_profile)
                     categories = self._uow.categories.find_active_by_platform(platform.id)
+                    # Searches go first so a product found both ways gets the candidate rules.
+                    categories.sort(key=lambda c: not c.external_id.startswith(SEARCH_PREFIX))
+                    seen: set[str] = set()
                     for category in categories:
+                        profile = (
+                            self._search_profile
+                            if category.external_id.startswith(SEARCH_PREFIX)
+                            else None
+                        )
                         try:
                             products = await adapter.get_items(
                                 category.external_id, limit=self._max_items_per_category
@@ -132,9 +144,15 @@ class ExploreAndDetectDeals:
                         logger.info("Category %s: %d items", category.external_id, len(products))
                         for normalized in products:
                             assert category.id is not None
+                            if normalized.external_id in seen:
+                                continue
+                            # A search also returns other brands; keep only the target ones.
+                            if profile is not None and not profile.matches_brand(normalized.brand):
+                                continue
+                            seen.add(normalized.external_id)
                             product = self._to_product(platform.id, normalized)
                             saved = self._uow.products.upsert_by_external_id(product)
-                            if self._process_product(saved, category.id, run_id, active_thresholds):
+                            if self._process_product(saved, category.id, run_id, active_thresholds, profile):
                                 total_deals += 1
                             total_snapshots += 1
                 except Exception as exc:  # noqa: BLE001 - per-platform isolation
@@ -160,6 +178,24 @@ class ExploreAndDetectDeals:
                 "errors": errors,
             }
 
+    def _sync_search_categories(self, platform_id: int, profile: SearchProfile) -> None:
+        """Make the stored search categories mirror the configured queries."""
+        wanted = {f"{SEARCH_PREFIX}{query}": query for query in profile.queries()}
+        for category in self._uow.categories.find_active_by_platform(platform_id):
+            if category.external_id.startswith(SEARCH_PREFIX) and category.external_id not in wanted:
+                category.active = False
+                self._uow.categories.upsert(category)
+        for external_id, query in wanted.items():
+            self._uow.categories.upsert(
+                Category(
+                    id=None,
+                    platform_id=platform_id,
+                    external_id=external_id,
+                    name=f"Search: {query}",
+                    active=True,
+                )
+            )
+
     @staticmethod
     def _to_product(platform_id: int, normalized: Any) -> Product:
         now = datetime.now(timezone.utc)
@@ -168,6 +204,7 @@ class ExploreAndDetectDeals:
             platform_id=platform_id,
             external_id=normalized.external_id,
             name=normalized.title,
+            brand=normalized.brand,
             url=normalized.url,
             thumbnail_url=normalized.thumbnail_url,
             current_price=normalized.current_price,
@@ -217,6 +254,7 @@ class ExploreAndDetectDeals:
         category_id: int,
         run_id: int,
         active_thresholds: list[DiscountThreshold],
+        profile: SearchProfile | None = None,
     ) -> bool:
         """Upsert snapshot, compute discount, mark deal, bump max historical price."""
         assert product.id is not None
@@ -224,7 +262,13 @@ class ExploreAndDetectDeals:
         official_ref = product.metadata.get("official_reference_price")
         ref_final, ref_type, discount_pct = DiscountCalculator.compute(product, product.current_price, official_ref)
         threshold = self._resolve_threshold(active_thresholds, product.platform_id, category_id, product.id)
-        deal = OfferDetector.is_deal(discount_pct, threshold.discount_percentage)
+        if profile is None:
+            deal = OfferDetector.is_deal(discount_pct, threshold.discount_percentage)
+        else:
+            # Candidate only (not yet verified against other stores).
+            deal = profile.matches_garment(product.url) and OfferDetector.is_deal(
+                discount_pct, profile.candidate_threshold
+            )
 
         snapshot = PriceSnapshot(
             id=None,

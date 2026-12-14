@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 
 from hawkeye.adapters.sql.uow import UnitOfWork
 from hawkeye.application.use_cases import ExploreAndDetectDeals, GetRunHistory
+from hawkeye.config import get_settings
 
 router = APIRouter(tags=["runs"])
 
@@ -18,7 +19,7 @@ def get_uow() -> Generator[UnitOfWork, None, None]:
 
 @router.post("/api/run")
 async def trigger_run(uow: UnitOfWork = Depends(get_uow)) -> dict[str, Any]:
-    result = await ExploreAndDetectDeals(uow).run(trigger="manual")
+    result = await ExploreAndDetectDeals(uow, search_profile=get_settings().search_profile()).run(trigger="manual")
     return {"run_id": result["run_id"]}
 
 

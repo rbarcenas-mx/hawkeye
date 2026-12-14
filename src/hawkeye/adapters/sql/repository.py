@@ -49,6 +49,7 @@ class SQLProductRepository(ProductRepository):
                 platform_id=product.platform_id,
                 external_id=product.external_id,
                 name=product.name,
+                brand=product.brand,
                 url=product.url,
                 thumbnail_url=product.thumbnail_url,
                 current_price=product.current_price,
@@ -62,6 +63,7 @@ class SQLProductRepository(ProductRepository):
             self._session.add(orm)
         else:
             orm.name = product.name
+            orm.brand = product.brand or orm.brand
             orm.url = product.url
             orm.thumbnail_url = product.thumbnail_url
             orm.current_price = product.current_price
@@ -87,6 +89,7 @@ class SQLProductRepository(ProductRepository):
             platform_id=orm.platform_id,
             external_id=orm.external_id,
             name=orm.name,
+            brand=orm.brand,
             url=orm.url,
             thumbnail_url=orm.thumbnail_url,
             current_price=orm.current_price,
